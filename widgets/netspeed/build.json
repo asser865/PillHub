@@ -1,4 +1,5 @@
 {
+  "bar": true,
   "platform": "anycpu",
   "references": [
     "WPF/PresentationFramework.dll",

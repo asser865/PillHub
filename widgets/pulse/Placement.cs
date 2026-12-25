@@ -1,37 +1,22 @@
 using System;
-using System.Collections.Generic;
-using Microsoft.Win32;
+using System.Drawing;
 
 struct Slot
 {
-    public int X,Y,W,H;
+    public int Y,W,H;
     public IntPtr Tray;
-    public bool Light, Glass, Full;
+    public bool Inside, Light, Glass, Full;
     public bool Bar { get {return Tray!=IntPtr.Zero;} }
 }
 
+// Which bar the pill is on, and how large it is there. The place along the bar comes from BarPlace.
 static class Placement
 {
     static int Px(float value) { return Paint.Px(value); }
     static readonly IntPtr Zero=IntPtr.Zero;
-    public static int FindSpace(List<Span> used,int width,int screen,int gap,int target)
+    static bool FullScreen()
     {
-        used.Sort(delegate(Span a,Span b){return a.From.CompareTo(b.From);});
-        int from=gap,best=-1;
-        for(int i=0;i<=used.Count;i++)
-        {
-            int end=(i==used.Count?screen:used[i].From)-gap-width;
-            if(end>=from)
-            {
-                int candidate=Math.Max(from,Math.Min(target,end));
-                if(best<0 || Math.Abs(target-candidate)<Math.Abs(target-best)) best=candidate;
-            }
-            if(i<used.Count) from=Math.Max(from,used[i].To+gap);
-        }
-        return best;
-    }
-    static bool FullScreen(int w,int h)
-    {
+        int w=Native.GetSystemMetrics(0),h=Native.GetSystemMetrics(1);
         IntPtr front=Native.GetForegroundWindow();
         Native.RECT r;
         if(front==Zero || Native.IsZoomed(front) || !Native.GetWindowRect(front,out r)
@@ -39,55 +24,21 @@ static class Placement
         string c=Native.ClassOf(front);
         return c!="WorkerW" && c!="Progman" && c!="Shell_TrayWnd" && c!="Windows.UI.Core.CoreWindow";
     }
-    public static Slot Locate(int spot)
+    // "parts" is how many readings the pill shows; the map is null when there is no bar for it now
+    public static Slot Locate(int parts,bool light,out BarMap map)
     {
-        int sw=Native.GetSystemMetrics(0),sh=Native.GetSystemMetrics(1);
-        int gap=Px(4.8f), top=-1, prayer=0;
-        var taken=new List<Span>(8);
-        for(IntPtr h=Native.FindWindow("GPUI::Window",null); h!=Zero; h=Native.FindWindowEx(Zero,h,"GPUI::Window",null))
+        map=BarMap.OfDock(Paint.Scale);
+        if(map!=null)
         {
-            Native.RECT b;
-            if(!Native.IsWindowVisible(h) || !Native.GetWindowRect(h,out b) || b.Bottom<sh-5 || b.Top>=sh ||
-                b.Right<=0 || b.Left>=sw || b.Bottom-b.Top>Px(98) || b.Right-b.Left<Px(30)) continue;
-            taken.Add(new Span(b.Left,b.Right,false));
-            if(b.Right>=sw-5 && b.Left>sw/2) top=b.Top;
-        }
-        if(top<0) return WindowsBar();
-        if(FullScreen(sw,sh)) return new Slot{Full=true};
-        foreach (string name in new[]{"NetSpeedPill","NetSpeedPill prayers","PhoneSend pill"})
-        {
-            IntPtr h=Native.FindWindow(null,name);
-            Native.RECT b;
-            if(h==Zero || !Native.IsWindowVisible(h) || !Native.GetWindowRect(h,out b) || b.Bottom<=top || b.Top>=sh) continue;
-            taken.Add(new Span(b.Left,b.Right,false));
-            if(name=="NetSpeedPill prayers") prayer=b.Right;
-        }
-        int target=spot<0?prayer+gap:spot*sw/10000;
-        foreach(int width in new[]{164,136,116})
-        {
-            int w=Px(width), x=FindSpace(taken,w,sw,gap,target);
-            if(x>=0) return new Slot{X=x,Y=top+Px(3.2f),W=w,H=Px(43.2f),
+            if(FullScreen()) return new Slot{Full=true};
+            return new Slot{Y=map.Bar.Top+Px(3.2f),W=Px(16+parts*49.3f),H=Px(43.2f),
                 Glass=!Native.IsWindowVisible(Native.FindWindow("rustyfiles.DockBackdropLayered",null))};
         }
-        return new Slot();
-    }
-    static Slot WindowsBar()
-    {
-        IntPtr tray=Taskbar.Find();
-        Native.RECT bar,notify;
-        if(tray==Zero || !Taskbar.Read(tray,out bar,out notify) || bar.Bottom-bar.Top>bar.Right-bar.Left) return new Slot();
-        var used=Taskbar.Taken(tray);
-        int gap=Px(4);
-        foreach(int width in new[]{148,116})
-        {
-            int from,to,w=Px(width),h=Math.Min(bar.Bottom-bar.Top-2,Px(43.2f));
-            bool after;
-            if(h<Px(20) || !Taskbar.FreeStretch(used,bar.Left,notify.Left,w+2*gap,null,true,out from,out to,out after)) continue;
-            bool light=false;
-            try { light=(int)Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","SystemUsesLightTheme",0)==1; }
-            catch(Exception) {}
-            return new Slot {X=to-w-gap,Y=bar.Top+(bar.Bottom-bar.Top-h)/2,W=w,H=h,Tray=tray,Light=light};
-        }
-        return new Slot();
+        map=BarMap.OfTaskbar(Paint.Scale);
+        if(map==null || map.Upright) {map=null;return new Slot();}
+        if(!map.HoldsPills && FullScreen()) return new Slot{Full=true};
+        int h=Math.Min(map.Bar.Height-2,Px(43.2f));
+        if(h<Px(20)) {map=null;return new Slot();}
+        return new Slot {Y=map.Bar.Top+(map.Bar.Height-h)/2,W=Px(4+parts*48),H=h,Tray=map.Tray,Inside=map.HoldsPills,Light=light};
     }
 }

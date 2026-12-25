@@ -271,7 +271,7 @@ class Layer
     public int Width, Height;
     public int X, Y;
     protected Graphics G;
-    IntPtr dc, dib, old, parent;
+    IntPtr dc, dib, old, parent, points;
     Bitmap bitmap;
 
     public bool Child { get { return parent != IntPtr.Zero; } }
@@ -370,6 +370,7 @@ class Layer
             dib = Native.CreateDIBSection(screen, ref info, 0, out bits, IntPtr.Zero, 0);
             Native.ReleaseDC(IntPtr.Zero, screen);
             old = Native.SelectObject(dc, dib);
+            points = bits;
             bitmap = new Bitmap(width, height, width * 4, PixelFormat.Format32bppPArgb, bits);
             G = Graphics.FromImage(bitmap);
             G.SmoothingMode = SmoothingMode.AntiAlias;
@@ -378,6 +379,21 @@ class Layer
         }
         G.Clear(Color.Transparent);
         return G;
+    }
+
+    // a soft shade under what was drawn, for bars that are see-through
+    protected void Shade(bool lightText, int floor)
+    {
+        G.Flush(FlushIntention.Sync);
+        BarLook.Shade(points, Width, Height, Paint.Scale, lightText, floor);
+    }
+
+    // moves the window to X, Y without drawing anything
+    protected void Slide()
+    {
+        var at = new Native.POINT { X = X, Y = Y };
+        if (Child) Native.ScreenToClient(parent, ref at);
+        Native.SetWindowPos(Handle, IntPtr.Zero, at.X, at.Y, 0, 0, 0x0001 | 0x0004 | 0x0010); // no size, no order, not activated
     }
 
     // puts what was drawn on screen at X, Y

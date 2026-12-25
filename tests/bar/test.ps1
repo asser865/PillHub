@@ -1,0 +1,24 @@
+# Tests how pills find their place, move and lock: first the arithmetic alone, then the real programs on a hidden desktop
+# with a pretend taskbar. The user's own taskbar and pills are not touched. Build first with build.ps1.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path (Split-Path $PSScriptRoot)
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$work = (New-Item -ItemType Directory (Join-Path $env:TEMP ('PillBar-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))).FullName
+function Build([string[]]$o) { $out = & "$fw\csc.exe" /nologo /codepage:65001 /nowarn:649 @o; if ($LASTEXITCODE -ne 0) { $out | Out-Host; throw 'The tests did not build.' } }
+$code = 0
+try {
+    Build "/out:$work\Tests.exe", "$root\shared\BarArrange.cs", "$PSScriptRoot\Tests.cs"
+    Build "/out:$work\Live.exe", "$PSScriptRoot\Live.cs"
+    New-Item -ItemType Directory "$work\pills" | Out-Null
+    foreach ($id in 'netspeed', 'pulse') { Copy-Item "$root\dist\PillHub\widgets\$id" "$work\pills\$id" -Recurse }
+    foreach ($name in 'one', 'two') { # two pills made with the kit
+        $folder = (New-Item -ItemType Directory "$work\pills\test-$name").FullName
+        [IO.File]::WriteAllText("$folder\pill.cs", [IO.File]::ReadAllText("$root\sdk\template\Pill.cs.txt").Replace('__NAME__', "Test $name"))
+        Build (@('/target:winexe', "/out:$folder\Test$name.exe", "/win32manifest:$root\sdk\template\app.manifest", "/r:$fw\System.Core.dll", "/r:$fw\Accessibility.dll", "$folder\pill.cs", "$root\sdk\Pill.cs") + (Get-ChildItem "$root\shared" -Filter *.cs).FullName)
+    }
+    & "$work\Tests.exe"; if ($LASTEXITCODE -ne 0) { $code = 1 }
+    $out = & "$work\Live.exe" "$work\pills"
+    $out
+    if (-not ($out -match '^Moving pills: \d+ checks passed')) { $code = 1 } # it ends itself, so its exit code says nothing
+} finally { Start-Sleep -Milliseconds 500; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+exit $code

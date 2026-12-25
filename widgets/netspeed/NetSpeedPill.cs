@@ -236,6 +236,7 @@ class NetPill : DockPill
     }
 
     protected override string Title { get { return "NetSpeedPill"; } }
+    protected override string HubPage { get { return "netspeed/speed"; } }
 
     // ---- drawing ----
 
@@ -376,7 +377,7 @@ class NetPill : DockPill
 
     protected override string[] Lines() { return new[] { up.Replace(" Mb/s", ""), down.Replace(" Mb/s", ""), total }; }
 
-    protected override void Moved() { Program.PlacePrayers(); } // the other pill may be sitting next to this one
+    protected override void Moved() { Program.PlacePrayers(); } // on a bar at the side of the screen the other pill stands on this one
 
     // ---- counting ----
 
@@ -513,7 +514,7 @@ class NetPill : DockPill
     protected override void MoreMenuItems(Menu popup)
     {
         bool prayers = Program.PrayersShown;
-        popup.Add("\uE823", "Prayer times pill", prayers ? "shown on the taskbar" : "hidden", prayers, delegate { Program.PrayersShown = !prayers; });
+        if (!Program.InHub) popup.Add("\uE823", "Prayer times pill", prayers ? "shown on the taskbar" : "hidden", prayers, delegate { Program.PrayersShown = !prayers; });
         popup.Add("\uE8A5", "Open usage file", null, null, delegate { Save(); Process.Start("notepad.exe", "\"" + Store.UsageFile + "\""); });
     }
 }
@@ -566,7 +567,7 @@ static class Program
     }
 
     // Pill Hub starts the program with this set. It looks after starting with Windows itself then.
-    public static readonly bool InHub = Environment.GetEnvironmentVariable("PILLHUB") == "1";
+    public static readonly bool InHub = HubLink.InHub;
 
     static string HiddenFile { get { return Path.Combine(Store.Folder, "no-prayers.txt"); } }
 
@@ -602,7 +603,7 @@ static class Program
         catch (Exception e) { Store.Log(e); prayers = null; }
     }
 
-    public static void PlacePrayers() { if (prayers != null) prayers.Place(); }
+    public static void PlacePrayers() { if (prayers != null) prayers.StandBeside(); }
 
     public static void Exit()
     {
@@ -647,7 +648,7 @@ static class Program
             return;
         }
         bool first;
-        using (new Mutex(true, "Local\\NetSpeedPill", out first))
+        using (new Mutex(true, HubLink.OnePerDesktop("Local\\NetSpeedPill"), out first))
         {
             if (!first) return;
             try

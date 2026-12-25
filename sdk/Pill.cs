@@ -1,6 +1,7 @@
 // Pill Hub's kit for new pills. A pill is a class that says what to draw; this file does the rest: a see-through window
 // on the taskbar (Windows' own or the Rusty Files dock), a place beside the other pills, dragging, a menu, a panel,
-// settings, and closing when Pill Hub asks for it. It is compiled into each pill, so a pill is one small program.
+// settings, and closing when Pill Hub asks for it. Together with the folder "shared", which places the pills on the bar, it
+// is compiled into each pill, so a pill is one small program.
 // The compiler that ships with Windows knows C# 5: no $"", no ?. and no nameof.
 using System;
 using System.Collections.Generic;
@@ -15,8 +16,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
-using Accessibility;
-using Microsoft.Win32;
 
 // ---------------------------------------------------------------- what a pill overrides
 
@@ -56,7 +55,7 @@ abstract class Pill
             return 0;
         }
         bool first;
-        using (new Mutex(true, @"Local\PillHub.Pill." + Assembly.GetExecutingAssembly().GetName().Name, out first))
+        using (new Mutex(true, HubLink.OnePerDesktop(@"Local\PillHub.Pill." + Assembly.GetExecutingAssembly().GetName().Name), out first))
         {
             if (!first) return 0;
             using (var post = new Control())
@@ -316,11 +315,7 @@ static class PillNative
     [DllImport("user32.dll")] public static extern bool ReleaseCapture();
     [DllImport("user32.dll")] public static extern bool TrackMouseEvent(ref TRACK t);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint action, uint param, ref RECT r, uint change);
-    [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint milliseconds, out IntPtr result);
-    [DllImport("oleacc.dll")] public static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object found);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
@@ -372,7 +367,7 @@ class PillLayer
     public int X, Y, W, H;
     Graphics g;
     Bitmap bitmap;
-    IntPtr dc, dib, old, parent;
+    IntPtr dc, dib, old, parent, points;
 
     protected bool Visible { get { return Handle != IntPtr.Zero && PillNative.IsWindowVisible(Handle); } }
 
@@ -448,12 +443,28 @@ class PillLayer
             dib = PillNative.CreateDIBSection(screen, ref info, 0, out bits, IntPtr.Zero, 0);
             PillNative.ReleaseDC(IntPtr.Zero, screen);
             old = PillNative.SelectObject(dc, dib);
+            points = bits;
             bitmap = new Bitmap(W, H, W * 4, PixelFormat.Format32bppPArgb, bits);
             g = Graphics.FromImage(bitmap);
             Canvas.Prepare(g);
         }
         g.Clear(Color.Transparent);
         return new Canvas(g, W, H, PillNative.Scale, light);
+    }
+
+    // a soft shade under what was drawn, so that it can be read on a see-through bar too
+    protected void Shade(bool lightText)
+    {
+        g.Flush(FlushIntention.Sync);
+        BarLook.Shade(points, W, H, PillNative.Scale, lightText, 12);
+    }
+
+    // moves the window to X, Y without drawing anything
+    protected void Slide()
+    {
+        var at = new PillNative.POINT { X = X, Y = Y };
+        if (parent != IntPtr.Zero) PillNative.ScreenToClient(parent, ref at);
+        PillNative.SetWindowPos(Handle, IntPtr.Zero, at.X, at.Y, 0, 0, 0x0001 | 0x0004 | 0x0010); // no size, no order, not activated
     }
 
     protected void Present()
@@ -501,20 +512,46 @@ sealed class PillWindow : PillLayer
 {
     readonly Pill pill;
     readonly PillPanel panel;
-    readonly System.Windows.Forms.Timer place = new System.Windows.Forms.Timer { Interval = 1000 };
+    readonly System.Windows.Forms.Timer look = new System.Windows.Forms.Timer { Interval = 1000 };
     readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
-    PillSpot spot;
-    int wish; // where it was dragged to, in 1/10000 of the screen's width; -1 is "beside the others"
-    bool over, down, dragged;
-    int grab, oldX;
+    readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 };
+    readonly BarPlace place = new BarPlace(); // where along the bar; see shared/BarPlace.cs
+    readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    BarWatch watch;
+    IntPtr bar;       // the Windows taskbar, when the pill is on it
+    bool inside;      // it lives inside that, and not on top
+    bool light, over, down, dragged, stopped;
+    long nextLight;
 
     public PillWindow(Pill pill)
     {
         this.pill = pill;
-        wish = pill.Settings.Number("position", -1);
+        place.TaskbarHome = Home("taskbar");
+        place.DockHome = Home("dock");
+        place.Locked = pill.Settings.On("locked", false);
+        place.Changed = delegate
+        {
+            pill.Settings.Set("taskbar", place.TaskbarHome.ToString(CultureInfo.InvariantCulture));
+            pill.Settings.Set("dock", place.DockHome.ToString(CultureInfo.InvariantCulture));
+            pill.Settings.Set("locked", place.Locked ? "1" : "0");
+        };
+        place.Look = delegate { Locate(false); };
         panel = new PillPanel(pill, this);
-        place.Tick += delegate { if (!down) Locate(false); };
+        look.Tick += delegate { if (!inside) Locate(false); }; // on top of other windows, those matter too
         tick.Tick += delegate { Beat(); };
+        glide.Tick += delegate
+        {
+            if (!place.Gliding) glide.Stop();
+            if (place.Held || Handle == IntPtr.Zero) return;
+            X = place.ShownX;
+            Slide();
+        };
+    }
+
+    int Home(string bar)
+    {
+        int part = pill.Settings.Number(bar, -1);
+        return part < 0 || part > BarPlace.Whole ? -1 : part;
     }
 
     public void Start()
@@ -522,13 +559,18 @@ sealed class PillWindow : PillLayer
         Beat();
         tick.Interval = Math.Max(15, pill.Every);
         tick.Start();
-        place.Start();
+        look.Start();
+        watch = new BarWatch(delegate { Locate(false); });
     }
 
     public void Stop()
     {
+        stopped = true;
         tick.Stop();
-        place.Stop();
+        look.Stop();
+        glide.Stop();
+        watch.Dispose();
+        place.Leave();
         panel.Destroy();
         Destroy();
     }
@@ -537,48 +579,90 @@ sealed class PillWindow : PillLayer
     {
         try { pill.Tick(); }
         catch (Exception e) { Pill.Problem(e); }
+        ReadLight();
         Redraw();
     }
 
-    // finding a place costs far more than drawing, so that has its own, slower timer
+    void ReadLight()
+    {
+        PillNative.RECT r;
+        if (bar == IntPtr.Zero || place.Held || clock.ElapsedMilliseconds < nextLight || !PillNative.GetWindowRect(bar, out r)) return;
+        nextLight = clock.ElapsedMilliseconds + 5000;
+        light = BarLook.IsLight(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), X, W, light);
+    }
+
+    // finding a place costs far more than drawing, so it is only done when something changed
     public void Redraw()
     {
-        if (Visible && PillNative.Px(pill.Width) == W) Draw(); else if (!down) Locate(true);
+        if (Visible && PillNative.Px(pill.Width) == W) Draw(); else Locate(true);
         panel.Refresh();
     }
     public void TogglePanel() { panel.Toggle(); }
 
+    static bool FullScreen()
+    {
+        int w = PillNative.GetSystemMetrics(0), h = PillNative.GetSystemMetrics(1);
+        IntPtr front = PillNative.GetForegroundWindow();
+        PillNative.RECT r;
+        if (front == IntPtr.Zero || PillNative.IsZoomed(front) || !PillNative.GetWindowRect(front, out r)
+            || r.Left > 0 || r.Top > 0 || r.Right < w || r.Bottom < h) return false;
+        string c = PillNative.ClassOf(front);
+        return c != "WorkerW" && c != "Progman" && c != "Shell_TrayWnd" && c != "Windows.UI.Core.CoreWindow";
+    }
+
     void Locate(bool draw)
     {
-        if (Handle == IntPtr.Zero || !PillNative.IsWindow(Handle)) { Create(ClassName, pill.Name, 0x08000000); draw = true; }
-        var s = PillPlace.Find(Handle, PillNative.Px(pill.Width), wish);
-        draw |= s.X != X || s.Y != Y || s.W != W || s.H != H || s.Light != spot.Light || s.Bar != spot.Bar;
-        spot = s;
-        Attach(s.Bar);
-        if (s.W == 0)
+        if (place.Held || stopped) return;
+        if (Handle == IntPtr.Zero || !PillNative.IsWindow(Handle)) { place.Leave(); Create(ClassName, pill.Name, 0x08000000); draw = true; }
+        var map = BarMap.OfDock(PillNative.Scale) ?? BarMap.OfTaskbar(PillNative.Scale);
+        int full = PillNative.Px(43.2f);
+        if (map == null || map.Upright) map = BarMap.OfDesk(PillNative.Scale, full);
+        IntPtr on = map.IsDock ? IntPtr.Zero : map.Tray;
+        if (on != bar) { place.Leave(); bar = on; draw = true; }
+        inside = map.HoldsPills;
+        Attach(inside ? map.Tray : IntPtr.Zero);
+        if (!inside && FullScreen())
         {
             panel.Hide();
             if (Visible) PillNative.ShowWindow(Handle, 0);
             return;
         }
-        X = s.X; Y = s.Y; W = s.W; H = s.H;
+        int w = PillNative.Px(pill.Width), h = bar == IntPtr.Zero ? full : Math.Min(map.Bar.Height - 2, full);
+        int y = map.IsDock ? map.Bar.Top + PillNative.Px(3.2f) : map.Bar.Top + (map.Bar.Height - h) / 2;
+        place.Find(Handle, map, w);
+        if (place.Gliding) glide.Start();
+        draw |= place.ShownX != X || y != Y || w != W || h != H;
+        X = place.ShownX; Y = y; W = w; H = h;
         if (draw || !Visible) Draw();
         if (!Visible) PillNative.ShowWindow(Handle, 8);
+        if (inside) BarPlace.KeepOnTop(Handle);
+        else if (bar != IntPtr.Zero) PillNative.SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); // a click on the bar covers it
     }
 
     void Draw()
     {
-        if (W == 0 || spot.W == 0 || Handle == IntPtr.Zero) return;
-        var c = Surface(spot.Light);
-        if (spot.Bar != IntPtr.Zero) c.Box(0, 0, c.Width, c.Height, 4, over ? Color.FromArgb(34, 255, 255, 255) : Color.FromArgb(1, 1, 1, 1)); // 1: so that clicks land on it
+        if (W == 0 || H <= 0 || Handle == IntPtr.Zero) return;
+        bool lit = over || place.Held;
+        var c = Surface(bar != IntPtr.Zero && light);
+        if (bar != IntPtr.Zero) c.Box(0, 0, c.Width, c.Height, 4, lit ? Color.FromArgb(34, 255, 255, 255) : Color.FromArgb(1, 1, 1, 1)); // 1: so that clicks land on it
         else
         {
-            c.Box(.5f, .5f, c.Width - 1, c.Height - 1, c.Height, over ? Color.FromArgb(48, 49, 54) : Color.FromArgb(29, 29, 31));
+            c.Box(.5f, .5f, c.Width - 1, c.Height - 1, c.Height, lit ? Color.FromArgb(48, 49, 54) : Color.FromArgb(29, 29, 31));
             c.Outline(.5f, .5f, c.Width - 1, c.Height - 1, c.Height, Color.FromArgb(37, 255, 255, 255));
         }
         try { pill.Draw(c); }
         catch (Exception e) { Pill.Problem(e); }
+        if (bar != IntPtr.Zero && !lit) Shade(!light);
         Present();
+    }
+
+    bool EndDrag()
+    {
+        if (!dragged) return false;
+        dragged = false;
+        place.Drop();
+        Locate(true);
+        return true;
     }
 
     void OpenMenu()
@@ -586,7 +670,10 @@ sealed class PillWindow : PillLayer
         var m = new PillMenu();
         pill.Menu(m);
         if (m.Items.Count > 0) m.Line();
-        if (wish >= 0) m.Item("Back beside the other pills", delegate { wish = -1; pill.Settings.Set("position", "-1"); Locate(true); });
+        m.Item("Lock position", place.Locked, delegate { place.SetLocked(!place.Locked); });
+        if (place.HasHome && !place.Locked) m.Item("Back to its usual place", delegate { place.Reset(); });
+        m.Line();
+        if (HubLink.HasSettings) m.Item("Settings...", delegate { HubLink.OpenSettings(Path.GetFileName(Pill.Folder)); });
         m.Item("Close " + pill.Name, pill.Quit);
         IntPtr menu = PillNative.CreatePopupMenu();
         int chosen;
@@ -605,7 +692,7 @@ sealed class PillWindow : PillLayer
 
     protected override bool Message(uint m, IntPtr w, IntPtr l)
     {
-        PillNative.POINT at;
+        int x = unchecked((short)(l.ToInt64() & 0xFFFF)); // where the pointer is inside the pill
         switch (m)
         {
             case 0x200: // mouse move
@@ -616,31 +703,32 @@ sealed class PillWindow : PillLayer
                     PillNative.TrackMouseEvent(ref t);
                     Draw();
                 }
-                if (down && spot.Bar == IntPtr.Zero && PillNative.GetCursorPos(out at) && (dragged || Math.Abs(at.X - grab) > PillNative.Px(5)))
+                if (down && place.Drag(x, PillNative.Px(4)))
                 {
-                    dragged = true;
-                    wish = Math.Max(0, Math.Min(10000, (int)((oldX + at.X - grab) * 10000L / PillNative.GetSystemMetrics(0))));
-                    Locate(false);
+                    if (!dragged) { dragged = true; Draw(); }
+                    X = place.X;
+                    Slide(); // only moved: nothing is drawn or worked out again on the way
                 }
                 return true;
             case 0x2A3: over = false; Draw(); return true; // mouse left
             case 0x201: case 0x203:
-                PillNative.GetCursorPos(out at);
-                grab = at.X; oldX = X; dragged = false; down = true;
+                place.Grab(x);
+                dragged = false;
+                down = true;
                 PillNative.SetCapture(Handle);
                 return true;
             case 0x202:
                 if (!down) return true;
                 down = false;
+                bool moved = EndDrag();
                 PillNative.ReleaseCapture();
-                if (dragged) pill.Settings.Set("position", wish.ToString(CultureInfo.InvariantCulture));
-                else { pill.Click(); if (Handle != IntPtr.Zero) Redraw(); }
+                if (!moved) { pill.Click(); if (Handle != IntPtr.Zero) Redraw(); }
                 return true;
-            case 0x215: down = false; return true;
+            case 0x215: down = false; EndDrag(); return true;
             case 0x205: OpenMenu(); return true;
             case 0x10: Application.ExitThread(); return true;
         }
-        return false;
+        return place.Hear(m, w, l);
     }
 }
 
@@ -691,13 +779,22 @@ sealed class PillPanel : PillLayer
 
     public void Refresh() { if (Visible) Render(); }
 
+    // the part of the main screen that the taskbar leaves free
+    static PillNative.RECT Free()
+    {
+        var r = new PillNative.RECT();
+        if (!PillNative.SystemParametersInfo(0x30, 0, ref r, 0) || r.Right <= r.Left)
+            r = new PillNative.RECT { Right = PillNative.GetSystemMetrics(0), Bottom = PillNative.GetSystemMetrics(1) };
+        return r;
+    }
+
     void Render()
     {
         const int edge = 8;
         W = PillNative.Px(pill.PanelSize.Width);
         H = PillNative.Px(pill.PanelSize.Height);
         if (W <= 0 || H <= 0) { Hide(); return; }
-        var a = PillPlace.Free();
+        var a = Free();
         X = Math.Max(a.Left + edge, Math.Min(owner.X + (owner.W - W) / 2, a.Right - W - edge));
         Y = owner.Y - H - PillNative.Px(10);
         if (Y < a.Top + edge) Y = owner.Y + owner.H + PillNative.Px(10); // the taskbar is at the top
@@ -721,215 +818,5 @@ sealed class PillPanel : PillLayer
         if (m == 0x100 && w == (IntPtr)27) { Hide(); return true; } // Esc
         if (m == 0x10) { Hide(); return true; }
         return false;
-    }
-}
-
-// ---------------------------------------------------------------- finding a place
-
-struct PillSpot
-{
-    public int X, Y, W, H;    // W is 0 when it should not be seen now
-    public IntPtr Bar;        // the Windows taskbar, when the pill lies in it
-    public bool Light;
-}
-
-static class PillPlace
-{
-    struct Span { public int From, To; }
-
-    static readonly IntPtr Zero = IntPtr.Zero;
-    static int Px(float v) { return PillNative.Px(v); }
-
-    public static PillSpot Find(IntPtr self, int width, int wish)
-    {
-        int sw = PillNative.GetSystemMetrics(0), sh = PillNative.GetSystemMetrics(1), gap = Px(4.8f);
-        if (FullScreen(sw, sh)) return new PillSpot();
-
-        // the Rusty Files dock: several islands along the bottom
-        int top = -1;
-        var used = new List<Span>();
-        for (IntPtr h = PillNative.FindWindow("GPUI::Window", null); h != Zero; h = PillNative.FindWindowEx(Zero, h, "GPUI::Window", null))
-        {
-            PillNative.RECT b;
-            if (!PillNative.IsWindowVisible(h) || !PillNative.GetWindowRect(h, out b) || b.Bottom < sh - 5 || b.Top >= sh
-                || b.Right <= 0 || b.Left >= sw || b.Bottom - b.Top > Px(98) || b.Right - b.Left < Px(30)) continue;
-            used.Add(new Span { From = b.Left, To = b.Right });
-            if (b.Right >= sw - 5 && b.Left > sw / 2) top = b.Top;
-        }
-        if (top >= 0)
-        {
-            int right = Others(used, Zero, self, top, sh);
-            int x = Nearest(used, width, 0, sw, gap, wish < 0 ? right + gap : (int)(wish * (long)sw / 10000));
-            if (x >= 0) return new PillSpot { X = x, Y = top + Px(3.2f), W = width, H = Px(43.2f) };
-        }
-        else
-        {
-            var s = OnTaskbar(self, width);
-            if (s.W > 0) return s;
-        }
-
-        // no room there: just above it, so that the pill is never lost
-        var a = Free();
-        int y = a.Bottom - Px(43.2f) - Px(8);
-        used.Clear();
-        Others(used, Zero, self, y, a.Bottom);
-        int at = Nearest(used, width, a.Left, a.Right, Px(8), wish < 0 ? a.Right : (int)(wish * (long)sw / 10000));
-        return at < 0 ? new PillSpot() : new PillSpot { X = at, Y = y, W = width, H = Px(43.2f) };
-    }
-
-    // the part of the main screen that the taskbar leaves free
-    public static PillNative.RECT Free()
-    {
-        var r = new PillNative.RECT();
-        if (!PillNative.SystemParametersInfo(0x30, 0, ref r, 0) || r.Right <= r.Left)
-            r = new PillNative.RECT { Right = PillNative.GetSystemMetrics(0), Bottom = PillNative.GetSystemMetrics(1) };
-        return r;
-    }
-
-    static bool FullScreen(int w, int h)
-    {
-        IntPtr front = PillNative.GetForegroundWindow();
-        PillNative.RECT r;
-        if (front == Zero || PillNative.IsZoomed(front) || !PillNative.GetWindowRect(front, out r)
-            || r.Left > 0 || r.Top > 0 || r.Right < w || r.Bottom < h) return false;
-        string c = PillNative.ClassOf(front);
-        return c != "WorkerW" && c != "Progman" && c != "Shell_TrayWnd" && c != "Windows.UI.Core.CoreWindow";
-    }
-
-    // Adds the other pills between these heights and gives the right end of the last one. Of two pills made with this kit
-    // the one with the higher window number makes way, or they would chase each other.
-    static int Others(List<Span> used, IntPtr parent, IntPtr self, int top, int bottom)
-    {
-        int right = 0;
-        foreach (var kind in new[] { "NetSpeedPill.Layer", "PulsePill.Layer", null, PillLayer.ClassName })
-            for (IntPtr h = PillNative.FindWindowEx(parent, Zero, kind, kind == null ? "PhoneSend pill" : null); h != Zero;
-                 h = PillNative.FindWindowEx(parent, h, kind, kind == null ? "PhoneSend pill" : null))
-            {
-                PillNative.RECT b;
-                if (h == self || !PillNative.IsWindowVisible(h) || !PillNative.GetWindowRect(h, out b)
-                    || b.Bottom <= top || b.Top >= bottom || b.Bottom - b.Top > Px(60)) continue; // higher ones are panels
-                if (kind == PillLayer.ClassName && h.ToInt64() > self.ToInt64()) continue;
-                used.Add(new Span { From = b.Left, To = b.Right });
-                right = Math.Max(right, b.Right);
-            }
-        return right;
-    }
-
-    // the free place for this width that is nearest to the target, or -1
-    static int Nearest(List<Span> used, int width, int left, int right, int gap, int target)
-    {
-        used.Sort(delegate(Span a, Span b) { return a.From.CompareTo(b.From); });
-        int from = left + gap, best = -1;
-        for (int i = 0; i <= used.Count; i++)
-        {
-            int end = (i == used.Count ? right : used[i].From) - gap - width;
-            if (end >= from)
-            {
-                int candidate = Math.Max(from, Math.Min(target, end));
-                if (best < 0 || Math.Abs(target - candidate) < Math.Abs(target - best)) best = candidate;
-            }
-            if (i < used.Count) from = Math.Max(from, used[i].To + gap);
-        }
-        return best;
-    }
-
-    // ---- the ordinary Windows taskbar ----
-
-    static PillSpot OnTaskbar(IntPtr self, int width)
-    {
-        IntPtr tray = PillNative.FindWindow("Shell_TrayWnd", null);
-        PillNative.RECT bar, notify;
-        if (tray == Zero || !PillNative.IsWindowVisible(tray) || !PillNative.GetWindowRect(tray, out bar)
-            || bar.Bottom - bar.Top > bar.Right - bar.Left) return new PillSpot();
-        IntPtr icons = PillNative.FindWindowEx(tray, Zero, "TrayNotifyWnd", null);
-        int end = icons != Zero && PillNative.GetWindowRect(icons, out notify) && notify.Left > bar.Left && notify.Right > notify.Left ? notify.Left : bar.Right - Px(220);
-        int h = Math.Min(bar.Bottom - bar.Top - 2, Px(43.2f)), gap = Px(4);
-        if (h < Px(20)) return new PillSpot();
-
-        var used = new List<Span>();
-        // Windows 11 draws its app buttons where they cannot be asked for; there only the other pills count
-        if (PillNative.FindWindowEx(tray, Zero, "Windows.UI.Composition.DesktopWindowContentBridge", null) == Zero) Taken(tray, used);
-        Others(used, tray, self, bar.Top, bar.Bottom);
-        int x = Nearest(used, width, bar.Left, end, gap, end);
-        if (x < 0) return new PillSpot();
-        bool light = false;
-        try { light = (int)Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) == 1; }
-        catch (Exception) { } // an unusual value; dark is the usual taskbar
-        return new PillSpot { X = x, Y = bar.Top + (bar.Bottom - bar.Top - h) / 2, W = width, H = h, Bar = tray, Light = light };
-    }
-
-    static IEnumerable<IntPtr> Children(IntPtr parent)
-    {
-        for (IntPtr h = PillNative.FindWindowEx(parent, Zero, null, null); h != Zero; h = PillNative.FindWindowEx(parent, h, null, null))
-            if (PillNative.IsWindowVisible(h)) yield return h;
-    }
-
-    static List<Span> taken = new List<Span>();
-    static IntPtr takenOn;
-    static int takenAt;
-
-    static void Taken(IntPtr tray, List<Span> used)
-    {
-        if (tray != takenOn || unchecked(Environment.TickCount - takenAt) > 2500)
-        {
-            takenOn = tray;
-            takenAt = Environment.TickCount;
-            taken = new List<Span>();
-            Ask(tray, taken);
-        }
-        used.AddRange(taken);
-    }
-
-    static void Ask(IntPtr tray, List<Span> used)
-    {
-        foreach (var child in Children(tray))
-        {
-            string kind = PillNative.ClassOf(child);
-            if (kind == PillLayer.ClassName || kind == "NetSpeedPill.Layer" || kind == "PulsePill.Layer") continue; // Others looks at these, more often
-            if (kind != "ReBarWindow32") { Add(used, child); continue; }
-            foreach (var band in Children(child))
-            {
-                string c = PillNative.ClassOf(band);
-                IntPtr count = Zero;
-                if (c == "MSTaskSwWClass") AddApps(used, band);
-                // an empty toolbar, often added just to push the icons to the middle, is free room
-                else if (c != "ToolbarWindow32" || (PillNative.SendMessageTimeout(band, 0x418, Zero, Zero, 2, 100, out count) != Zero && count != Zero)) Add(used, band);
-            }
-        }
-    }
-
-    static void Add(List<Span> used, IntPtr window)
-    {
-        PillNative.RECT r;
-        if (PillNative.GetWindowRect(window, out r) && r.Right > r.Left && r.Bottom > r.Top) used.Add(new Span { From = r.Left, To = r.Right });
-    }
-
-    // the app buttons themselves; the window that holds them is usually much wider than they are
-    static void AddApps(List<Span> used, IntPtr band)
-    {
-        IntPtr list = PillNative.FindWindowEx(band, Zero, "MSTaskListWClass", null);
-        int from = int.MaxValue, to = int.MinValue;
-        var iid = typeof(IAccessible).GUID;
-        object found;
-        if (list != Zero && PillNative.AccessibleObjectFromWindow(list, 0xFFFFFFFC, ref iid, out found) == 0 && found != null)
-        {
-            var buttons = (IAccessible)found;
-            int count = buttons.accChildCount;
-            for (int i = 1; i <= count; i++)
-                try
-                {
-                    int x, y, w, h;
-                    buttons.accLocation(out x, out y, out w, out h, i);
-                    object role = buttons.get_accRole(i);
-                    if (w <= 0 || h <= 0 || !(role is int) || ((int)role != 43 && (int)role != 57)) continue; // buttons, also ones with a menu
-                    from = Math.Min(from, x);
-                    to = Math.Max(to, x + w);
-                }
-                catch (ArgumentException) { } // a child that is an object of its own, not a button
-                catch (COMException) { }
-            Marshal.ReleaseComObject(found);
-        }
-        if (to > from) used.Add(new Span { From = from, To = to });
-        else Add(used, band); // cannot tell: treat the whole list as taken
     }
 }

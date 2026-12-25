@@ -53,6 +53,8 @@ function Build-Widget([string]$source, [string]$target) {
         $code = Get-ChildItem -LiteralPath $source -Filter *.cs -File
         foreach ($c in $code) { $o += $c.FullName }
         if ($how.sdk) { $o += "$here\sdk\Pill.cs" }
+        # the shared part that places a pill on the bar, for every program that shows one
+        if ($how.sdk -or $how.bar) { foreach ($c in Get-ChildItem "$here\shared" -Filter *.cs) { $o += $c.FullName } }
         if (-not ($code | Select-String -Pattern 'assembly:\s*AssemblyVersion' -Quiet)) { $o += Get-VersionSource $info.version $info.name $work }
         Invoke-Compiler $o
     } finally { Remove-Item -LiteralPath $work -Recurse -Force }
@@ -85,7 +87,8 @@ function Publish-Package([string]$id) {
     Write-Host ("  {0,-14} {1}" -f $info.name, $info.version)
 }
 
-if ($Only) { Publish-Package $Only; Remove-Item "$dist\work" -Recurse -Force; return }
+# only its own folder goes, so that several pills can be built side by side
+if ($Only) { Publish-Package $Only; Remove-Item "$dist\work\$Only" -Recurse -Force; return }
 
 # this folder is made afresh each time, so it must not hold a copy that somebody uses, with its settings
 if (Test-Path "$dist\PillHub\hub.json") { throw "Pill Hub is in use from $dist\PillHub. Quit it, move that folder to its own place, such as Documents, and build again." }

@@ -24,6 +24,8 @@ sealed class Pulse : Layer
     public Pulse(string settingsPath=null)
     {
         Settings=settingsPath??Path.Combine(Path.GetDirectoryName(Exe),"settings.ini");
+        place.Changed=Save;
+        place.Look=delegate {Locate(false);};
     }
     public readonly Metrics Metrics=new Metrics();
     public Slot Slot;
@@ -31,7 +33,12 @@ sealed class Pulse : Layer
     public readonly AutoBoost Auto=new AutoBoost();
     public bool MenuActive;
     bool over, down, dragged;
-    int rate=2,spot=-1,grab,oldX;
+    int rate=2;
+    int[] parts={0,1,2}; // which of CPU, RAM and GPU the pill shows
+    readonly BarPlace place=new BarPlace{DockStart=true};
+    BarWatch watch;
+    bool light;
+    long nextLight;
     NotifyIcon tray;
     public static readonly IntPtr Zero=IntPtr.Zero;
     [DllImport("user32.dll")] static extern IntPtr CreatePopupMenu();
@@ -48,7 +55,7 @@ sealed class Pulse : Layer
             catch(Exception) {return 5;}
         }
         bool first;
-        using(var mutex=new Mutex(true,@"Local\PulsePill.Monitor",out first))
+        using(var mutex=new Mutex(true,HubLink.OnePerDesktop(@"Local\PulsePill.Monitor"),out first))
         {
             if(!first)
             {
@@ -69,6 +76,7 @@ sealed class Pulse : Layer
     }
     public void LoadSettings()
     {
+        bool[] shown={true,true,true};
         try
         {
             if(File.Exists(Settings)) foreach(string line in File.ReadAllLines(Settings))
@@ -80,10 +88,19 @@ sealed class Pulse : Layer
                 if(pair[0]=="autoBoost") Auto.Configure(value==1,Auto.Threshold);
                 if(pair[0]=="threshold" && value>=AutoBoost.Minimum && value<=AutoBoost.Maximum)
                     Auto.Configure(Auto.Enabled,value);
-                if(pair[0]=="position" && value>=0 && value<=10000) spot=value;
+                if(pair[0]=="cpu") shown[0]=value!=0;
+                if(pair[0]=="ram") shown[1]=value!=0;
+                if(pair[0]=="gpu") shown[2]=value!=0;
+                if(pair[0]=="position" && value>=0 && value<=10000) place.DockHome=value*(BarPlace.Whole/10000); // before version 1.3
+                if(pair[0]=="dock" && value>=0 && value<=BarPlace.Whole) place.DockHome=value;
+                if(pair[0]=="taskbar" && value>=0 && value<=BarPlace.Whole) place.TaskbarHome=value;
+                if(pair[0]=="locked") place.Locked=value!=0;
             }
         }
         catch(Exception e){Log.Write(e);}
+        var list=new System.Collections.Generic.List<int>();
+        for(int i=0;i<3;i++) if(shown[i]) list.Add(i);
+        if(list.Count>0) parts=list.ToArray(); // a pill that shows nothing could not be found again
     }
     public void Start(bool buttonTest=false)
     {
@@ -92,11 +109,14 @@ sealed class Pulse : Layer
         Create("PulsePill",0x08000000);
         if(buttonTest) Panel.StartButtonCheck();
         Refresh(); StartTimer();
+        watch=new BarWatch(delegate {Locate(false);});
     }
+    bool Shows(int part) {return Array.IndexOf(parts,part)>=0;}
     public void Save()
     {
-        try {File.WriteAllLines(Settings,new[]{"seconds="+rate,"position="+spot,
-            "autoBoost="+(Auto.Enabled?1:0),"threshold="+Auto.Threshold});}
+        try {File.WriteAllLines(Settings,new[]{"seconds="+rate,"dock="+place.DockHome,"taskbar="+place.TaskbarHome,"locked="+(place.Locked?1:0),
+            "autoBoost="+(Auto.Enabled?1:0),"threshold="+Auto.Threshold,
+            "cpu="+(Shows(0)?1:0),"ram="+(Shows(1)?1:0),"gpu="+(Shows(2)?1:0)});}
         catch(Exception e){Log.Write(e);}
     }
     public void StartTimer() {Native.SetTimer(Panel.Handle,(IntPtr)1,(uint)rate*1000,Zero);}
@@ -120,7 +140,16 @@ sealed class Pulse : Layer
         Metrics.Read();
         bool changed=false;
         for(int i=0;i<3;i++) if(Math.Round(last.Readings[i])!=Math.Round(Metrics.Current.Readings[i])) changed=true;
-        if(!down) Locate(changed);
+        if(Slot.Bar && !place.Held && Metrics.Clock.ElapsedMilliseconds>=nextLight)
+        {
+            nextLight=Metrics.Clock.ElapsedMilliseconds+5000;
+            Native.RECT b;
+            bool now=Native.GetWindowRect(Slot.Tray,out b) && BarLook.IsLight(Rectangle.FromLTRB(b.Left,b.Top,b.Right,b.Bottom),X,Width,light);
+            if(now!=light) {light=now;Locate(true);}
+        }
+        // Inside the taskbar only BarWatch tells when to look for another place; elsewhere other windows matter too.
+        if(!Slot.Inside || Handle==Zero || !Native.IsWindow(Handle)) Locate(changed);
+        else if(changed && !place.Held) Draw();
         if(!MenuActive && !down) Panel.CheckAutoBoost();
         if(Panel.Visible) Panel.Render();
     }
@@ -130,10 +159,13 @@ sealed class Pulse : Layer
         {
             Forget(); Create("PulsePill",0x08000000); changed=true;
         }
-        var s=Placement.Locate(spot);
-        changed=changed || s.X!=X || s.Y!=Y || s.W!=Width || s.H!=Height || s.Light!=Slot.Light || s.Glass!=Slot.Glass || s.Tray!=Slot.Tray;
+        if(place.Held) return;
+        BarMap map;
+        var s=Placement.Locate(parts.Length,light,out map);
+        if(s.Bar!=Slot.Bar || s.W==0 && Slot.W!=0) place.Leave();
+        changed=changed || s.Y!=Y || s.W!=Width || s.H!=Height || s.Light!=Slot.Light || s.Glass!=Slot.Glass || s.Tray!=Slot.Tray;
         Slot=s;
-        Attach(s.Tray);
+        Attach(s.Inside?s.Tray:Zero);
         if(s.W==0)
         {
             if(Native.IsWindowVisible(Handle)) Native.ShowWindow(Handle,0);
@@ -142,15 +174,22 @@ sealed class Pulse : Layer
             return;
         }
         Fallback(false);
-        X=s.X; Y=s.Y;
+        place.Find(Handle,map,s.W);
+        if(place.Gliding) Native.SetTimer(Handle,(IntPtr)1,15,Zero);
+        int x=place.ShownX;
+        changed=changed || x!=X;
+        X=x; Y=s.Y;
         if(changed || !Native.IsWindowVisible(Handle)) Draw();
         if(!Native.IsWindowVisible(Handle)) Native.ShowWindow(Handle,8);
+        if(s.Inside) BarPlace.KeepOnTop(Handle);
+        else if(s.Bar) Native.SetWindowPos(Handle,(IntPtr)(-1),0,0,0,0,0x13); // a click on the bar covers it
     }
     void Draw()
     {
         if(Slot.W<=0 || Handle==Zero) return;
         var g=Surface(Slot.W,Slot.H);
-        new Design(g).Pill(Metrics.Current,Width/Paint.Scale,Height/Paint.Scale,Slot.Bar,Slot.Light,Slot.Glass,over);
+        new Design(g).Pill(Metrics.Current,parts,Width/Paint.Scale,Height/Paint.Scale,Slot.Bar,Slot.Light,Slot.Glass,over || place.Held);
+        if(Slot.Bar && !over) Shade(!Slot.Light,12); // readable on a see-through bar too
         Present();
     }
     public void Menu()
@@ -160,16 +199,18 @@ sealed class Pulse : Layer
         int command=0;
         try
         {
-            AppendMenu(menu,0,(UIntPtr)10,"Performance");
-            AppendMenu(menu,0,(UIntPtr)11,"Open Task Manager");
+            AppendMenu(menu,0,(UIntPtr)10,"Open panel");
+            AppendMenu(menu,0,(UIntPtr)16,"Boost RAM now");
             AppendMenu(menu,0,(UIntPtr)15,"Flush system file cache (admin)...");
-            AppendMenu(menu,0,(UIntPtr)12,"Auto Boost settings...  ("+(Auto.Enabled?"On":"Off")+", "+Auto.Threshold+"%)");
+            AppendMenu(menu,0,(UIntPtr)11,"Open Task Manager");
             AppendMenu(menu,0x800,UIntPtr.Zero,null);
-            foreach(uint n in new uint[]{1,2,5})
+            AppendMenu(menu,place.Locked?8u:0u,(UIntPtr)17,"Lock position");
+            if(place.HasHome && !place.Locked) AppendMenu(menu,0,(UIntPtr)13,Slot.Bar?"Back beside the clock":"Back to its usual place");
+            AppendMenu(menu,0x800,UIntPtr.Zero,null);
+            if(HubLink.HasSettings) AppendMenu(menu,0,(UIntPtr)12,"Settings...");
+            else foreach(uint n in new uint[]{1,2,5}) // alone, without the hub's window
                 AppendMenu(menu,rate==n?8u:0u,(UIntPtr)n,n==1?"Every second":n==2?"Every 2 seconds":"Every 5 seconds  (Eco)");
-            AppendMenu(menu,0x800,UIntPtr.Zero,null);
-            AppendMenu(menu,0,(UIntPtr)13,"Reset dock position");
-            AppendMenu(menu,0,(UIntPtr)14,"Exit PulsePill");
+            AppendMenu(menu,0,(UIntPtr)14,"Close PulsePill");
             Native.POINT p; Native.GetCursorPos(out p);
             Native.SetForegroundWindow(Panel.Visible?Panel.Handle:Handle);
             command=TrackPopupMenu(menu,0x122,p.X,p.Y,0,Panel.Handle,Zero);
@@ -178,15 +219,20 @@ sealed class Pulse : Layer
         if(command==10) Panel.Show();
         if(command==11) Panel.Manager();
         if(command==15) Panel.FlushFileCache();
-        if(command==12) Panel.ShowSettings();
+        if(command==12) HubLink.OpenSettings("pulse");
+        if(command==16) Panel.BoostNow();
+        if(command==17) place.SetLocked(!place.Locked);
         if(command==0 && Panel.Visible && Native.GetForegroundWindow()!=Panel.Handle) Panel.Hide();
         if(command==1 || command==2 || command==5){rate=command;Save();StartTimer();}
-        if(command==13){spot=-1; Save();Locate(true);}
+        if(command==13) place.Reset();
         if(command==14) Native.PostQuitMessage(0);
     }
     public void Close()
     {
-        Fallback(false); Destroy();
+        Fallback(false);
+        if(watch!=null) watch.Dispose();
+        place.Leave();
+        Destroy();
         if(Panel!=null) Panel.Destroy();
         Metrics.Dispose();
     }
@@ -197,35 +243,48 @@ sealed class Pulse : Layer
     }
     protected override bool Message(uint m,IntPtr w,IntPtr l,ref IntPtr result)
     {
-        Native.POINT pt;
         switch(m)
         {
+            case 0x113:
+                if(!place.Gliding) Native.KillTimer(Handle,(IntPtr)1);
+                if(!place.Held) {X=place.ShownX;Slide();}
+                return true;
             case 0x200:
                 if(!over) {over=true;Watch(Handle);Draw();}
-                if(down && !Slot.Bar && Native.GetCursorPos(out pt) && (dragged || Math.Abs(pt.X-grab)>Paint.Px(5)))
+                if(down && place.Drag(At(l).X,Paint.Px(4)))
                 {
-                    dragged=true;
-                    spot=Math.Max(0,Math.Min(10000,(oldX+pt.X-grab)*10000/Native.GetSystemMetrics(0)));
-                    Locate(false);
+                    // it follows the pointer along the bar; nothing is drawn or worked out again meanwhile
+                    if(!dragged) {dragged=true;Draw();}
+                    X=place.X;
+                    Slide();
                 }
                 return true;
             case 0x2a3: over=false;Draw();return true;
             case 0x201: case 0x203:
-                Native.GetCursorPos(out pt);grab=pt.X;oldX=X;dragged=false;down=true;
+                place.Grab(At(l).X);dragged=false;down=true;
                 Native.SetCapture(Handle);return true;
             case 0x202:
                 if(down)
                 {
-                    down=false;Native.ReleaseCapture();
-                    if(dragged) Save(); else Panel.Toggle();
+                    down=false;
+                    if(!EndDrag()) Panel.Toggle();
+                    Native.ReleaseCapture();
                 }
                 return true;
-            case 0x215: down=false;return true;
+            case 0x215: down=false;EndDrag();return true;
             case 0x205: Menu();return true;
             case 0x82: Forget();return false;
             case 0x10: Native.PostQuitMessage(0);return true;
         }
-        return false;
+        return place.Hear(m,w,l);
+    }
+    bool EndDrag()
+    {
+        if(!dragged) return false;
+        dragged=false;
+        place.Drop();
+        Locate(true);
+        return true;
     }
 }
 
@@ -251,7 +310,7 @@ sealed class Details : Layer
         hover=focus=pressed=0;
         if(Visible) Native.ShowWindow(Handle,0);
     }
-    public void ShowSettings() { Show(); focus=4;Render(); }
+    public void BoostNow() { Show(); BeginBoost(); }
     // Nonactivating windows (e.g. another dock widget) do not always send a
     // focus change. Only check mouse buttons while the panel is on screen.
     int mouseButtons;
@@ -281,8 +340,9 @@ sealed class Details : Layer
     {
         int w=Paint.Px(Design.Width), h=Paint.Px(Design.Height);
         var s=owner.Slot;
-        if(s.W==0) {var r=Desk.Area();s.X=r.Right-w/2;s.Y=r.Bottom;}
-        var pt=Desk.Beside(new Native.RECT{Top=s.Y,Bottom=s.Y+s.H},s.X+(s.W-w)/2,w,h,Paint.Px(10));
+        int centre=owner.X+s.W/2;
+        if(s.W==0) {var r=Desk.Area();centre=r.Right-w/2;s.Y=r.Bottom;}
+        var pt=Desk.Beside(new Native.RECT{Top=s.Y,Bottom=s.Y+s.H},centre-w/2,w,h,Paint.Px(10));
         X=pt.X;Y=pt.Y;
         if(!cleaning && owner.Metrics.Clock.ElapsedMilliseconds>until) message=null;
         new Design(Surface(w,h)).Panel(owner.Metrics,hover,focus,cleaning,message,owner.Auto);

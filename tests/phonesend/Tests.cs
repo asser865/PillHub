@@ -1779,7 +1779,7 @@ namespace PhoneSend
             public void PillClicked(Rectangle from) { Calls.Add("click"); Window.BeginInvoke((MethodInvoker)delegate { if (Window.IsOpen) Window.Dismiss(); else Window.OpenFrom(Pill.Bounds); }); }
             public void PillMenu(Rectangle from) { Calls.Add("menu"); }
             public void PillDropped(Outgoing item) { Calls.Add("drop"); }
-            public void PillMoved(int? spot) { Calls.Add("moved"); }
+            public void PillMoved(BarPlace spot) { Calls.Add("moved"); }
         }
 
         // Shows the pill on the real bar for a few seconds with made-up news, and takes pictures of the lower right part of the screen.
@@ -1794,7 +1794,7 @@ namespace PhoneSend
             history.Add(day, "Meeting is at 5");
             DemoHost host = new DemoHost();
             using (host.Window = new MainWindow(history, new FakeWindowHost(), "Connected"))
-            using (host.Pill = new Pill(host, null, false))
+            using (host.Pill = new Pill(host, new BarPlace()))
             {
                 Check(host.Window.Handle != IntPtr.Zero, "window");
                 Process self = Process.GetCurrentProcess();
@@ -2593,8 +2593,8 @@ class Bar {
             public void PillClicked(Rectangle pill) { Add("click"); }
             public void PillMenu(Rectangle pill) { Add("menu"); }
             public void PillDropped(Outgoing item) { Dropped = item; Add("drop"); }
-            public int? Spot;
-            public void PillMoved(int? spot) { Spot = spot; Add("moved"); }
+            public BarPlace Spot;
+            public void PillMoved(BarPlace spot) { Spot = spot; Add("moved"); }
             public string All { get { lock (Calls) return string.Join("|", Calls); } }
         }
 
@@ -2613,19 +2613,19 @@ class Bar {
 
         private static IntPtr PillWindow()
         {
-            IntPtr strip = Native.FindWindowEx(Native.FindWindow("Shell_TrayWnd", null), IntPtr.Zero, "ReBarWindow32", null);
-            IntPtr inside = strip == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(strip, IntPtr.Zero, null, Pill.WindowTitle);
+            IntPtr tray = Native.FindWindow("Shell_TrayWnd", null);
+            IntPtr inside = tray == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(tray, IntPtr.Zero, null, Pill.WindowTitle);
             return inside != IntPtr.Zero ? inside : Native.FindWindow(null, Pill.WindowTitle);
         }
 
-        private static void WithPill(Action<Pill, FakePillHost> body) { WithPill(null, false, body); }
+        private static void WithPill(Action<Pill, FakePillHost> body) { WithPill(new BarPlace(), body); }
 
-        private static void WithPill(int? spot, bool locked, Action<Pill, FakePillHost> body)
+        private static void WithPill(BarPlace spot, Action<Pill, FakePillHost> body)
         {
             string errors = Path.Combine(NewFolder(), "errors.log");
             ErrorLog.Use(errors);
             FakePillHost host = new FakePillHost();
-            using (Pill pill = new Pill(host, spot, locked))
+            using (Pill pill = new Pill(host, spot))
             {
                 pill.Start();
                 try { body(pill, host); }
@@ -2827,7 +2827,10 @@ class Bar {
             Test("pill: lies before the tray on a bar like that of Windows 11, and is only a ring on an upright bar", delegate
             {
                 Rectangle screen = Native.MainScreen(false);
-                int wide = (int)(48 * FakeBar.Scale), upright = (int)(62 * FakeBar.Scale);
+                int wide = (int)(48 * FakeBar.Scale), upright = (int)(62 * FakeBar.Scale), real = BarMap.Build;
+                BarMap.Build = 22631;
+                try
+                {
                 WithPill(delegate(Pill pill, FakePillHost host)
                 {
                     using (new FakeBar("FakeExplorer", "Shell_TrayWnd", "Shell_TrayWnd||-1|0|" + (screen.Height - wide) + "|" + screen.Width + "|" + wide,
@@ -2854,6 +2857,8 @@ class Bar {
                         Check(place.Left >= 0 && place.Right <= upright && place.Bottom <= screen.Height - 250 && place.Bottom > screen.Height - 270, "above the tray: " + place);
                     }
                 });
+                }
+                finally { BarMap.Build = real; }
             });
             Test("pill: moves to the Rusty Files bar and back, next to its island and beside NetSpeedPill", delegate
             {
@@ -2889,7 +2894,7 @@ class Bar {
                 int high = (int)(64 * FakeBar.Scale), top = screen.Height - high, rightIsland = screen.Width - 400;
                 using (FakeBar.Rusty("GPUI::Window||-1|0|" + top + "|500|" + high))
                 {
-                    int? kept = null;
+                    BarPlace kept = null;
                     Rectangle place = Rectangle.Empty;
                     WithPill(delegate(Pill pill, FakePillHost host)
                     {
@@ -2900,14 +2905,14 @@ class Bar {
                         WaitFor(delegate { return pill.Bounds.Left == rest.Left - 300; }, "300 points to the left, but: " + pill.Bounds + " from " + rest);
                         Same(rest.Top, pill.Bounds.Top, "only left and right");
                         Same("moved", host.All, "a drag is not a click");
-                        Check(host.Spot.HasValue, "the place is kept");
-                        kept = host.Spot;
+                        Check(host.Spot.DockHome >= 0 && host.Spot.TaskbarHome < 0, "the place is kept, for this bar only");
+                        kept = new BarPlace { DockHome = host.Spot.DockHome };
                         place = pill.Bounds;
                         Thread.Sleep(1300);
                         Same(place, pill.Bounds, "stays");
                         Same(place, BoxOf(PillWindow()), "where its window really is");
                     });
-                    WithPill(kept, false, delegate(Pill pill, FakePillHost host)
+                    WithPill(kept, delegate(Pill pill, FakePillHost host)
                     {
                         WaitFor(delegate { return !pill.Bounds.IsEmpty; }, "pill");
                         Check(Math.Abs(pill.Bounds.Left - place.Left) <= 1, "the same place after a restart: " + pill.Bounds + " and " + place);
@@ -2923,35 +2928,59 @@ class Bar {
                         WaitFor(delegate { return pill.Bounds.Left >= 490 && pill.Bounds.Left < 530; }, "never off the screen, but: " + pill.Bounds);
                         DragPill(pill, 5000, 0);
                         WaitFor(delegate { return pill.Bounds.Right <= rightIsland + 8 && pill.Bounds.Right > rightIsland - 20; }, "back at the right island, but: " + pill.Bounds);
-                        Check(!host.Spot.HasValue, "and follows it again");
+                        pill.ResetPlace();
+                        WaitFor(delegate { return !pill.CanReset && host.Spot.DockHome < 0; }, "and follows it again when it is asked to");
                     });
                 }
             });
-            Test("pill: when locked, or on the Windows taskbar, a drag does not move it and a click still works", delegate
+            Test("pill: when locked, a drag does not move it and a click still works, on both bars", delegate
             {
-                using (FakeBar.Rusty())
-                    WithPill(60000, true, delegate(Pill pill, FakePillHost host)
-                    {
-                        WaitFor(delegate { return !pill.Bounds.IsEmpty; }, "pill");
-                        Rectangle place = pill.Bounds;
-                        DragPill(pill, -300, 0);
-                        Same(place, pill.Bounds, "locked");
-                        Same("", host.All, "neither moved nor clicked");
-                        PressPill(PillWindow(), 0x0201);
-                        WaitFor(delegate { return host.All == "click"; }, "click");
-                        pill.SetLocked(false);
-                        DragPill(pill, -300, 0);
-                        WaitFor(delegate { return pill.Bounds.Left == place.Left - 300; }, "moves once it is unlocked");
-                    });
+                for (int i = 0; i < 2; i++)
+                    using (i == 0 ? FakeBar.Rusty() : FakeBar.Taskbar())
+                        WithPill(new BarPlace { DockHome = 60000, TaskbarHome = 60000, Locked = true }, delegate(Pill pill, FakePillHost host)
+                        {
+                            WaitFor(delegate { return !pill.Bounds.IsEmpty; }, "pill");
+                            Rectangle place = pill.Bounds;
+                            DragPill(pill, -100, 0);
+                            Same(place, pill.Bounds, "locked");
+                            Same("", host.All, "neither moved nor clicked");
+                            PressPill(PillWindow(), 0x0201);
+                            WaitFor(delegate { return host.All == "click"; }, "click");
+                            pill.SetLocked(false);
+                            WaitFor(delegate { return host.All == "click|moved"; }, "the lock is kept");
+                            DragPill(pill, -100, 0);
+                            WaitFor(delegate { return pill.Bounds.Left == place.Left - 100; }, "moves once it is unlocked, but: " + pill.Bounds + " from " + place);
+                        });
+            });
+            Test("pill: can be dragged along the Windows taskbar, stays there, and the apps make room once it is locked", delegate
+            {
                 using (FakeBar.Taskbar())
-                    WithPill(60000, false, delegate(Pill pill, FakePillHost host)
+                {
+                    BarPlace kept = null;
+                    Rectangle place = Rectangle.Empty;
+                    WithPill(delegate(Pill pill, FakePillHost host)
                     {
                         WaitFor(delegate { return !pill.Bounds.IsEmpty; }, "pill");
-                        Rectangle place = pill.Bounds;
-                        Check(!pill.CanMove, "fixed in its own space");
-                        DragPill(pill, -300, 0);
-                        Same(place, pill.Bounds, "in the taskbar");
+                        Check(pill.CanMove && !pill.CanReset, "can be moved, and was not yet");
+                        Rectangle rest = pill.Bounds;
+                        DragPill(pill, -200, 0);
+                        WaitFor(delegate { return pill.Bounds.Left == rest.Left - 200; }, "200 points to the left, but: " + pill.Bounds + " from " + rest);
+                        place = pill.Bounds;
+                        Thread.Sleep(1300);
+                        Same(place, pill.Bounds, "stays");
+                        Same(place, BoxOf(PillWindow()), "where its window really is");
+                        // loose, it may lie over the empty end of the list of apps; locked, the list ends before it
+                        pill.SetLocked(true);
+                        WaitFor(delegate { return BoxOf(Child("MSTaskSwWClass")).Right <= place.Left; }, "the apps end before it");
+                        Same(place, pill.Bounds, "locking does not move it");
+                        kept = new BarPlace { TaskbarHome = host.Spot.TaskbarHome };
                     });
+                    WithPill(kept, delegate(Pill pill, FakePillHost host)
+                    {
+                        WaitFor(delegate { return !pill.Bounds.IsEmpty; }, "pill");
+                        Check(Math.Abs(pill.Bounds.Left - place.Left) <= 1, "the same place after a restart: " + pill.Bounds + " and " + place);
+                    });
+                }
             });
             Test("pill: takes the new size when the scaling of the screen changes, on the Rusty Files bar", delegate
             {

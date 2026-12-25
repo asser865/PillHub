@@ -24,6 +24,7 @@ class PrayerPill : DockPill
     }
 
     protected override string Title { get { return "NetSpeedPill prayers"; } }
+    protected override string HubPage { get { return "netspeed/prayer"; } }
 
     // ---- the clock ----
 
@@ -165,6 +166,7 @@ class PrayerPill : DockPill
 
     void Announce(string title, string body)
     {
+        if (Quiet) return;
         Native.PlaySound("SystemNotification", IntPtr.Zero, 0x00010000 | 0x1 | 0x2); // alias, async, no beep if unset
         if (!Native.IsWindowVisible(Handle) || PanelRunning) return; // a full-screen app gets the sound only
         if (toast != null) toast.Destroy();
@@ -186,7 +188,11 @@ class PrayerPill : DockPill
     protected override void MenuItems(Menu popup)
     {
         settings = PrayerSettings.Load();
-        popup.Add("\uE787", "Times and location", "or click the pill", null, delegate { OpenPanel(Panels.Prayers); });
+        popup.Add("\uE787", "Today's times", "or click the pill", null, delegate { OpenPanel(Panels.Prayers); });
+        if (settings.Notify || settings.RemindMinutes > 0)
+            popup.Add("\uE7ED", "Quiet for today", Quiet ? "no notices until midnight" : "leaves out today's notices", Quiet,
+                delegate { quietDay = Quiet ? DateTime.MinValue : DateTime.Today; });
+        if (Program.InHub) return; // the rest is in the hub's window
         popup.Add("\uEA8F", "Notify at prayer time", settings.Notify ? "a notice and a soft sound" : "off", settings.Notify,
             delegate { Change(delegate(PrayerSettings s) { s.Notify = !s.Notify; }); });
         popup.Choice("Remind me before (minutes)", new[] { "Off", "5", "10", "15", "30" },
@@ -196,6 +202,9 @@ class PrayerPill : DockPill
             delegate { return settings.Use24Hour ? 1 : 0; },
             delegate(int i) { Change(delegate(PrayerSettings s) { s.Use24Hour = i == 1; }); });
     }
+
+    DateTime quietDay; // the day for which the user wants no notices
+    bool Quiet { get { return quietDay == DateTime.Today; } }
 
     protected override void MoreMenuItems(Menu popup)
     {

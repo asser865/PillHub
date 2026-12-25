@@ -20,7 +20,7 @@ abstract class DockPill : Layer
     static int IslandInset { get { return D(4); } }
     static int Gap { get { return D(6); } }
     static int IslandHeight { get { return D(54); } }
-    const int TickTimer = 1, FadeTimer = 2, SettleTimer = 3, TrimTimer = 4, WarmTimer = 5, FollowTimer = 6, ClickTimer = 7;
+    const int TickTimer = 1, FadeTimer = 2, SettleTimer = 3, TrimTimer = 4, WarmTimer = 5, FollowTimer = 6, ClickTimer = 7, GlideTimer = 8;
     const double SolidSeconds = 0.06, ClearSeconds = 0.17; // the dock turns solid at once and clears more gently
 
     // While no window is maximized the dock's islands are glass: the backdrop dimmed to 80% under a 10% dark
@@ -64,26 +64,18 @@ abstract class DockPill : Layer
     // the Windows taskbar, used when there is no rustyfiles dock
     bool onTaskbar, dockRunning;
     bool upright;          // the bar stands at the left or right edge of the screen
-    bool onBar;            // the pill lies on the bar, not dragged off it
     bool lightBar, over;
-    IntPtr tray, trayHook;
+    IntPtr tray;
     Native.RECT bar;
-    string savedHost = "dock";
-    int snapX;             // where the pill rests when it has not been dragged
-    int snapY;             // and how low
-    int snapMin, snapMax;  // the room a locked pill has without covering anything
+    readonly BarPlace place = new BarPlace(); // where along the bar; shared with the pills of other programs
+    BarWatch watch;
+    int line;              // how low
     int shownX, shownY, shownWidth;
-    int slot;              // the widget's width: it only grows, so the app buttons beside it stay still
+    int slot;              // the pill's width: it only grows, so what lies beside it stays still
 
-    // On the Windows 10 taskbar the locked speed pill is a widget: inside the bar, in a slot of its own.
-    bool Widget { get { return onTaskbar && !left && locked && !upright && !Taskbar.Windows11; } }
-
-    bool locked = true, dragging, moved, tracking;
+    bool dragging, moved, tracking;
     bool clickWaits; // a click that has not been acted on yet, for it may become a double click
     int clickClosed; // the panel the last click has closed
-    Native.POINT grab;
-    int grabX, grabY;
-    int? savedX, savedY;
     protected Menu menu;
     Tip tip;
     Process panel;
@@ -100,6 +92,9 @@ abstract class DockPill : Layer
         textWeight = UsualWeight;
         innerInset = left ? 13 : 4; // until the dock has been read
         positionFile = Path.Combine(Store.Folder, positionFileName);
+        place.DockStart = place.TaskbarStart = left;
+        place.Changed = SavePosition;
+        place.Look = Settle;
     }
 
     // on the Windows taskbar the pills have their own design; on the dock they look like its islands
@@ -134,6 +129,7 @@ abstract class DockPill : Layer
     protected virtual int TailOut(int side, int height) { return side; } // and after it
     protected virtual int TaskbarPadding { get { return 8; } }          // the room at each end on the taskbar
     protected abstract string Title { get; }
+    protected abstract string HubPage { get; }                           // its settings in Pill Hub
     protected virtual int UsualWeight { get { return 2; } }              // the text weight until another is chosen
     protected virtual Color UsualLight { get { return Color.White; } }   // and the colour on a dark bar
     // width of the content between the rounded ends
@@ -165,6 +161,7 @@ abstract class DockPill : Layer
         hooks.Add(Native.SetWinEventHook(0x0016, 0x0017, IntPtr.Zero, onEvent, 0, 0, 2));
         Watch(Native.GetForegroundWindow());
 
+        watch = new BarWatch(delegate { ChooseHost(); Settle(); });
         ChooseHost();
         Tick();
         Evaluate();
@@ -190,11 +187,10 @@ abstract class DockPill : Layer
         return Math.Max(Paint.Px(20), Math.Min(IslandHeight, bar.Bottom - bar.Top - Paint.Px(4)));
     }
 
-    // on the taskbar the pill is only its text, like the clock; dragged off it, it needs a body of its own
+    // on the taskbar the pill is only its text, like the clock
     Color Backdrop()
     {
         if (!onTaskbar) return back;
-        if (!onBar) return Paint.Surface;
         if (over || dragging) return Color.FromArgb(lightBar ? 120 : 28, 255, 255, 255);
         return Color.FromArgb(1, 0, 0, 0); // looks empty but still takes the mouse
     }
@@ -202,7 +198,7 @@ abstract class DockPill : Layer
     Color TextColour()
     {
         if (!textColour.IsEmpty) return textColour;
-        var automatic = !onTaskbar ? ink : onBar && lightBar ? Color.FromArgb(0x11, 0x12, 0x16) : Color.White;
+        var automatic = !onTaskbar ? ink : lightBar ? Color.FromArgb(0x11, 0x12, 0x16) : Color.White;
         return automatic.ToArgb() == Color.White.ToArgb() ? UsualLight : automatic;
     }
 
@@ -222,13 +218,10 @@ abstract class DockPill : Layer
         int lead = LeadIn(side, height);
         int tail = TailOut(side, height);
         int width = lead + (int)Math.Ceiling(content) + tail;
-        if (Widget)
-        {
-            slot = Math.Max(slot, width);
-            lead += (slot - width) / 2;
-            tail += (slot - width) - (slot - width) / 2;
-            width = slot;
-        }
+        slot = Math.Max(slot, width);
+        lead += (slot - width) / 2;
+        tail += (slot - width) - (slot - width) / 2;
+        width = slot;
 
         g = Surface(width, height);
         var box = new RectangleF(0, 0, width, height);
@@ -239,8 +232,11 @@ abstract class DockPill : Layer
         int rim = onTaskbar ? 0 : 26 * (255 - fill.A) / (255 - Clear.A);
         if (rim > 0) Paint.Outline(g, box, radius, Color.FromArgb(Math.Min(rim, 26), 255, 255, 255));
 
-        Draw(g, big, small, TextColour(), lead, width - lead - tail);
-        Place();
+        var text = TextColour();
+        Draw(g, big, small, text, lead, width - lead - tail);
+        // readable on a see-through bar too; while it is lit up the light already does that
+        if (onTaskbar) Shade(text.GetBrightness() > 0.5f, over || dragging ? 130 : 12);
+        Put();
     }
 
     // a bar at the side of the screen is narrow: short lines, one under the other
@@ -261,7 +257,7 @@ abstract class DockPill : Layer
         var colour = TextColour();
         for (int i = 0; i < lines.Length; i++)
             Paint.Text(g, lines[i], font, colour, (Width - Paint.Width(g, lines[i], font)) / 2, Paint.Px(3) + i * high);
-        Place();
+        Put();
     }
 
     void Hide()
@@ -272,35 +268,66 @@ abstract class DockPill : Layer
         if (tip != null) tip.Hide();
     }
 
-    // Keeps the pill on its bar and out of the way of full-screen apps, then puts it on screen.
-    public void Place()
+    // Finds the pill's place again: something on the bar has changed, or the pill has another width.
+    void Settle()
+    {
+        if (Handle == IntPtr.Zero || dragging && moved) return;
+        if (onTaskbar) SettleOnTaskbar(); else SettleOnDock();
+        if (place.Gliding) Native.SetTimer(Handle, (IntPtr)GlideTimer, 15, IntPtr.Zero);
+        Put();
+        if (!hidden && Child) BarPlace.KeepOnTop(Handle);
+    }
+
+    // next to the dock's island: by the tray and clock, or by Start on the left
+    void SettleOnDock()
+    {
+        Native.RECT dock;
+        bool found = Island(out dock);
+        line = found ? dock.Top + IslandInset : Native.GetSystemMetrics(1) - D(58); // level with the islands
+        if (found && dock.Right - dock.Left != islandWidth)
+        {
+            islandWidth = dock.Right - dock.Left; // icons came or went: read the island again shortly
+            nextColourRead = Math.Min(nextColourRead, Now + 0.5);
+        }
+        if (found) BarApi.Write(island, BarMap.InsetMark, innerInset); // for the pills of other programs too
+        var map = found ? BarMap.OfDock(Paint.Scale) : null;
+        if (map != null) X = place.Find(Handle, map, Width);
+        else X = left ? D(396) + Gap : Native.GetSystemMetrics(0) - D(450) - Gap - Width; // the dock is still starting
+    }
+
+    void SettleOnTaskbar()
+    {
+        var map = BarMap.OfTaskbar(Paint.Scale);
+        Attach(map != null && map.HoldsPills ? map.Tray : IntPtr.Zero);
+        if (map == null) return;
+        tray = map.Tray;
+        if (!upright) { X = place.Find(Handle, map, Width); return; }
+        // a narrow bar at the side: one above the other, over the clock
+        Native.RECT notify, other;
+        if (!Taskbar.Read(tray, out bar, out notify)) return;
+        X = bar.Left + (bar.Right - bar.Left - Width) / 2;
+        line = (left && Neighbour(out other) ? other.Top : notify.Top) - Height - Gap;
+    }
+
+    // Puts the pill on the screen where it belongs, out of the way of full-screen apps. Quick: it runs at every drawing.
+    void Put()
     {
         if (Handle == IntPtr.Zero) return;
-        // Locked onto the Windows 10 taskbar, the pill is part of it: it stays when Start opens, hides and slides
-        // with the bar, and a full-screen app covers both.
-        Attach(onTaskbar && locked && !Taskbar.Windows11 ? tray : IntPtr.Zero);
+        if (Width != settledWidth) { settledWidth = Width; Settle(); return; }
+        // Inside the Windows 10 taskbar the pill is part of it: it stays when Start opens, hides and slides with the bar,
+        // and a full-screen app covers both.
         if (!Child && FullScreenAppInFront()) { Hide(); return; }
-
-        int screenW = Native.GetSystemMetrics(0), screenH = Native.GetSystemMetrics(1);
-        int x, line;
-        if (!onTaskbar) DockSpot(out x, out line);
-        else if (!TaskbarSpot(out x, out line)) { Hide(); return; } // the taskbar is tucked away
-        snapX = x;
-        snapY = line;
-
-        x = savedX ?? x;
-        int y = savedY ?? line;
-        if (locked && !upright) x = Math.Max(snapMin, Math.Min(x, snapMax)); // never over what the bar holds
-        X = Math.Max(0, Math.Min(x, screenW - Width));
-        Y = Math.Max(0, Math.Min(y, screenH - Height));
-
         if (onTaskbar)
         {
-            int cx = X + Width / 2, cy = Y + Height / 2;
-            bool lies = cx >= bar.Left && cx < bar.Right && cy >= bar.Top && cy < bar.Bottom;
-            if (lies != onBar && started) { onBar = lies; Render(); return; }
-            onBar = lies;
+            if (tray == IntPtr.Zero || !Native.GetWindowRect(tray, out bar)) { Hide(); return; }
+            int wide = bar.Right - bar.Left, high = bar.Bottom - bar.Top;
+            // an auto-hiding bar slides off the screen, and a pill on top of it goes with it
+            if (!Child && (upright ? Math.Min(bar.Right, Native.GetSystemMetrics(0)) - Math.Max(bar.Left, 0) < wide / 2
+                : Math.Min(bar.Bottom, Native.GetSystemMetrics(1)) - Math.Max(bar.Top, 0) < high / 2)) { Hide(); return; }
+            Y = upright ? line : bar.Top + (high - Height) / 2;
         }
+        else Y = line;
+        if (place.HasPlace) X = place.ShownX;
 
         Present();
         if (hidden && started) { hidden = false; Native.ShowWindow(Handle, 8); Raise(); }
@@ -312,89 +339,15 @@ abstract class DockPill : Layer
             Moved();
         }
     }
+    int settledWidth;
 
-    // next to the dock's island: by the tray and clock, or by Start on the left
-    void DockSpot(out int x, out int line)
-    {
-        Native.RECT dock;
-        bool found = Island(out dock);
-        line = found ? dock.Top + IslandInset : Native.GetSystemMetrics(1) - D(58); // level with the islands
-        if (found && dock.Right - dock.Left != islandWidth)
-        {
-            islandWidth = dock.Right - dock.Left; // icons came or went: read the island again shortly
-            nextColourRead = Math.Min(nextColourRead, Now + 0.5);
-        }
-        if (left) x = (found ? dock.Right - innerInset : D(396)) + Gap;
-        else x = (found ? dock.Left + innerInset : Native.GetSystemMetrics(0) - D(450)) - Gap - Width;
-        snapMin = left ? x : 0; // never over the dock's own island
-        snapMax = left ? Native.GetSystemMetrics(0) : x;
-    }
+    public void StandBeside() { if (upright) Settle(); }
 
-    // On the Windows taskbar the pills go where nothing is: the speed pill as far right as it fits, the prayer
-    // pill at the left when there is room by the Start button, and otherwise next to the speed pill.
-    bool TaskbarSpot(out int x, out int y)
-    {
-        x = y = 0;
-        Native.RECT notify, other;
-        if (tray == IntPtr.Zero || !Taskbar.Read(tray, out bar, out notify)) return false;
-        int screenW = Native.GetSystemMetrics(0), screenH = Native.GetSystemMetrics(1);
-        int wide = bar.Right - bar.Left, high = bar.Bottom - bar.Top;
-        // an auto-hiding bar slides off the screen, and the pill goes with it
-        if (upright ? Math.Min(bar.Right, screenW) - Math.Max(bar.Left, 0) < wide / 2 : Math.Min(bar.Bottom, screenH) - Math.Max(bar.Top, 0) < high / 2) return false;
-
-        snapMin = 0;
-        snapMax = screenW;
-        if (Widget)
-        {
-            Taskbar.Release(this);
-            if (Taskbar.Reserve(Width + Gap))
-            {
-                x = snapMin = snapMax = Taskbar.SlotRight - Gap / 2 - Width;
-                y = bar.Top + (high - Height) / 2;
-                return true;
-            }
-        }
-        else if (!left) Taskbar.Reserve(0);
-        if (upright)
-        {
-            x = bar.Left + (wide - Width) / 2;
-            y = (left && Neighbour(out other) ? other.Top : notify.Top) - Height - Gap;
-            return true;
-        }
-        y = bar.Top + (high - Height) / 2;
-        var taken = Taskbar.Taken(tray);
-        if (taken != null)
-        {
-            var used = new List<Span>(taken);
-            if (left && Neighbour(out other)) used.Add(new Span(other.Left, other.Right, false));
-            int from, to;
-            bool afterApps;
-            int need = Width + 2 * Gap;
-            Taskbar.Uses(this, need);
-            if (Taskbar.FreeStretch(used, bar.Left, bar.Right, need, savedX, !left, out from, out to, out afterApps))
-            {
-                snapMin = from + Gap;
-                snapMax = to - Gap - Width;
-                x = left && !afterApps ? snapMin : snapMax;
-                return true;
-            }
-            Taskbar.MakeRoom(this, need);
-        }
-        else if (left && Taskbar.FreeOnTheLeft)
-        {
-            x = snapMin = bar.Left + D(10) + (Taskbar.Widgets ? D(200) : 0);
-            return true;
-        }
-        x = snapMax = (left && Neighbour(out other) ? other.Left : notify.Left) - Gap - Width;
-        return true;
-    }
-
-    // the speed pill's window, while it is on the bar
+    // the speed pill's window, on a bar at the side of the screen
     bool Neighbour(out Native.RECT r)
     {
         r = new Native.RECT();
-        IntPtr other = Native.FindWindowEx(tray, IntPtr.Zero, ClassName, "NetSpeedPill");
-        if (other == IntPtr.Zero) other = Native.FindWindow(ClassName, "NetSpeedPill");
+        IntPtr other = Native.FindWindow(ClassName, "NetSpeedPill");
         if (other == IntPtr.Zero || !Native.IsWindowVisible(other) || !Native.GetWindowRect(other, out r)) return false;
         int cx = (r.Left + r.Right) / 2, cy = (r.Top + r.Bottom) / 2;
         return cx >= bar.Left && cx < bar.Right && cy >= bar.Top && cy < bar.Bottom;
@@ -412,12 +365,11 @@ abstract class DockPill : Layer
         if (!taskbar && !dock && onTaskbar) { tray = IntPtr.Zero; return; } // Explorer is restarting: wait for its bar
 
         bool changed = taskbar != onTaskbar;
+        if (changed) place.Leave();
         onTaskbar = taskbar;
-        if (taskbar) Taskbar.Apply();
-        else LeaveBar();
         if (taskbar)
         {
-            if (shell != tray) Follow(shell);
+            tray = shell;
             Native.RECT notify;
             Taskbar.Read(tray, out bar, out notify);
         }
@@ -425,78 +377,28 @@ abstract class DockPill : Layer
         if (stands != upright) changed = true;
         upright = stands;
 
-        string host = taskbar ? "taskbar" : "dock";
-        if (savedHost != host)
-        {
-            savedHost = host; // a spot dragged to on one bar means nothing on the other
-            savedX = savedY = null;
-        }
         if (!changed) return;
 
         Native.KillTimer(Handle, (IntPtr)FadeTimer);
         nextRaise = 0;
-        slot = 0;
+        slot = settledWidth = 0;
+        if (!taskbar) { tray = IntPtr.Zero; Attach(IntPtr.Zero); }
         fading = solid = over = false;
         back = Clear;
         ink = Color.White;
         nextColourRead = Now + 0.3;
-        if (taskbar) Native.SetTimer(Handle, (IntPtr)FollowTimer, 200, IntPtr.Zero);
-        else
-        {
-            Native.KillTimer(Handle, (IntPtr)FollowTimer);
-            Follow(IntPtr.Zero);
-        }
+        // on top of the bar, not inside it, a click on the bar can cover the pill
+        if (taskbar && (upright || Taskbar.Windows11)) Native.SetTimer(Handle, (IntPtr)FollowTimer, 200, IntPtr.Zero);
+        else Native.KillTimer(Handle, (IntPtr)FollowTimer);
         Changed();
-    }
-
-    // watches the taskbar for sliding and resizing
-    void Follow(IntPtr window)
-    {
-        tray = window;
-        if (trayHook != IntPtr.Zero) Native.UnhookWinEvent(trayHook);
-        trayHook = IntPtr.Zero;
-        if (window == IntPtr.Zero) return;
-        uint pid;
-        uint thread = Native.GetWindowThreadProcessId(window, out pid);
-        if (thread != 0) trayHook = Native.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, onEvent, pid, thread, 2);
     }
 
     void BarMoved()
     {
         Native.RECT now;
         if (tray == IntPtr.Zero || !Native.GetWindowRect(tray, out now)) return;
-        if (now.Left != bar.Left || now.Top != bar.Top || now.Right != bar.Right || now.Bottom != bar.Bottom)
-        {
-            bool resized = now.Right - now.Left != bar.Right - bar.Left || now.Bottom - now.Top != bar.Bottom - bar.Top;
-            bar = now;
-            if (resized) { upright = bar.Bottom - bar.Top > bar.Right - bar.Left; Changed(); }
-            Place();
-        }
-        else
-        {
-            if (Widget)
-            {
-                int before = Taskbar.SlotRight;
-                Taskbar.Apply(); // Explorer lays the bar out again now and then
-                if (Taskbar.SlotRight != before) Place();
-            }
-            if (!hidden && (Child ? Buried() : Covered())) Raise();
-        }
-    }
-
-    // gives the taskbar back what this pill took from it
-    void LeaveBar()
-    {
-        Taskbar.Release(this);
-        if (!left) Taskbar.Reserve(0);
-    }
-
-    // inside the taskbar: is one of its own parts lying over the pill?
-    bool Buried()
-    {
-        for (IntPtr above = Native.GetWindow(Handle, 3); above != IntPtr.Zero; above = Native.GetWindow(above, 3))
-            if (Native.ClassOf(above) != ClassName) return true;
-        return false;
+        if (now.Left != bar.Left || now.Top != bar.Top || now.Right != bar.Right || now.Bottom != bar.Bottom) Settle();
+        else if (!hidden && Covered()) Raise();
     }
 
     // a click on the taskbar brings it above the pill
@@ -512,19 +414,11 @@ abstract class DockPill : Layer
         return false;
     }
 
-    // whether the text should be dark or light is read from the bar right next to the pill, so it follows the
-    // Windows theme, the accent colour and whatever shows through
     void ReadBar()
     {
-        nextColourRead = Now + 3;
-        if (hidden || !onBar) return;
-        int x = upright ? bar.Left + 1 : X >= bar.Left + 4 ? X - 3 : X + Width + 2;
-        int y = upright ? Math.Max(bar.Top, Y - 3) : bar.Top + 2;
-        IntPtr screen = Native.GetDC(IntPtr.Zero);
-        uint pixel = Native.GetPixel(screen, x, y);
-        Native.ReleaseDC(IntPtr.Zero, screen);
-        if (pixel == 0xFFFFFFFF) return;
-        bool light = 0.299 * (pixel & 0xFF) + 0.587 * (pixel >> 8 & 0xFF) + 0.114 * (pixel >> 16 & 0xFF) > 150;
+        nextColourRead = Now + 5;
+        if (hidden) return;
+        bool light = BarLook.IsLight(Rectangle.FromLTRB(bar.Left, bar.Top, bar.Right, bar.Bottom), X, Width, lightBar);
         if (light == lightBar) return;
         lightBar = light;
         Changed();
@@ -534,8 +428,8 @@ abstract class DockPill : Layer
     {
         if (menu != null) return;
         nextRaise = Now + 5;
-        // top of the taskbar's parts, or HWND_TOPMOST
-        IntPtr behind = new IntPtr(Child ? 0 : -1);
+        if (Child) { BarPlace.KeepOnTop(Handle); return; }
+        IntPtr behind = new IntPtr(-1); // HWND_TOPMOST
         if (!onTaskbar && island != IntPtr.Zero && Native.IsWindowVisible(island))
         {
             // Right behind the dock's island, never over it: the dock keeps its dark strip next to the island, and
@@ -627,11 +521,6 @@ abstract class DockPill : Layer
         try
         {
             if (ev >= 0x8000 && (obj != 0 || child != 0)) return; // windows only, not carets and cursors
-            if (hook == trayHook)
-            {
-                if (h == tray) BarMoved();
-                return;
-            }
             if (hook == frontHook)
             {
                 if (h != front || Native.IsZoomed(h) == frontZoomed) return;
@@ -654,7 +543,7 @@ abstract class DockPill : Layer
     void Refit()
     {
         Evaluate();
-        Place();
+        Settle();
         if (!hidden) Raise(); // the dock's strip or the taskbar can arrive on top
     }
 
@@ -779,7 +668,7 @@ abstract class DockPill : Layer
             if (bare && empty != innerInset)
             {
                 innerInset = empty;
-                if (!fading) Place();
+                Settle();
             }
             if (read.ToArgb() == solidBack.ToArgb()) return;
             solidBack = read;
@@ -923,15 +812,19 @@ abstract class DockPill : Layer
         popup.Clear();
         bool startup = Startup.On;
         MenuItems(popup);
-        popup.AddPage("\uE8D2", "Text style", "colour, size and weight", delegate { StylePage(popup); });
-        popup.Add("\uE72E", "Lock in place", Widget ? "fixed in its own space by the tray" : !locked ? "drag it anywhere" : onTaskbar ? "fixed on the taskbar" : "fixed beside the dock", locked,
-            delegate { locked = !locked; savedX = savedY = null; slot = 0; SavePosition(); Changed(); Place(); });
+        if (!Program.InHub) popup.AddPage("\uE8D2", "Text style", "colour, size and weight", delegate { StylePage(popup); });
+        if (!upright)
+        {
+            popup.Add("\uE72E", "Lock position", place.Locked ? "stays exactly here" : "drag the pill left or right", place.Locked,
+                delegate { place.SetLocked(!place.Locked); });
+            if (place.HasHome && !place.Locked) popup.Add("\uE72C", left ? "Back to the start of the bar" : "Back beside the clock", null, null, delegate { place.Reset(); });
+        }
         if (!Program.InHub) popup.Add("\uE7E8", "Start with Windows", startup ? "opens when you sign in" : "only when you open it", startup,
             delegate { SwitchStartup(!startup); });
-        popup.Add("\uE72C", "Reset position", null, null, delegate { savedX = null; savedY = null; SavePosition(); Place(); });
         MoreMenuItems(popup);
         popup.Separator();
-        popup.Add("\uE8BB", "Exit", "closes both pills", null, delegate { Program.Exit(); });
+        if (HubLink.HasSettings) popup.Add("\uE713", "Settings", "opens Pill Hub", null, delegate { HubLink.OpenSettings(HubPage); });
+        popup.Add("\uE8BB", "Close", Program.InHub ? "speed and prayer times" : "closes both pills", null, delegate { Program.Exit(); });
     }
 
     // some security programs stop a program from adding itself to startup: say so instead of doing nothing
@@ -1024,15 +917,15 @@ abstract class DockPill : Layer
         slot = 0;
         SavePosition();
         Render();
+        Settle();
     }
 
-    void StartDrag()
+    // x is where the pointer is inside the pill
+    void StartDrag(int x)
     {
         if (menu != null) menu.Destroy();
         if (tip != null) tip.Hide();
-        Native.GetCursorPos(out grab);
-        grabX = X;
-        grabY = Y;
+        place.Grab(x);
         dragging = true;
         moved = false;
         // On the Windows taskbar the press takes the focus from an open panel, which closes it: often before this pill
@@ -1041,16 +934,18 @@ abstract class DockPill : Layer
         Native.SetCapture(Handle);
     }
 
-    void Drag()
+    // the pill follows the pointer along the bar; nothing is drawn or worked out again meanwhile
+    void Drag(int x)
     {
-        if (locked) return; // it keeps its place beside what the bar holds, and beside the pills of other programs
-        Native.POINT p;
-        Native.GetCursorPos(out p);
-        if (!moved && Math.Abs(p.X - grab.X) + Math.Abs(p.Y - grab.Y) < 4) return;
-        moved = true;
-        savedX = grabX + p.X - grab.X;
-        savedY = grabY + p.Y - grab.Y;
-        Place();
+        if (upright || !place.Drag(x, Paint.Px(4))) return;
+        if (!moved)
+        {
+            moved = true;
+            Native.SetCursor(Native.LoadCursor(IntPtr.Zero, 32644));
+            if (onTaskbar) Render();
+        }
+        X = place.X;
+        Slide();
     }
 
     void EndDrag()
@@ -1058,28 +953,25 @@ abstract class DockPill : Layer
         if (!dragging) return;
         dragging = false;
         Native.ReleaseCapture();
-        if (!moved)
+        if (moved)
         {
-            if (tip != null) tip.Hide();
-            clickClosed = PanelRunning ? PanelShown : pressedOn;
-            if (clickClosed != Panels.None)
-            {
-                if (PanelRunning && panelWanted == Panels.None) ClosePanel(); // otherwise it is still on its way
-                return;
-            }
-            int wait = Math.Min(ClickWait, (int)Native.GetDoubleClickTime());
-            clickWaits = wait > 0;
-            if (clickWaits) Native.SetTimer(Handle, (IntPtr)ClickTimer, (uint)wait, IntPtr.Zero);
-            else Clicked();
+            moved = false;
+            place.Drop();
+            Settle();
+            if (onTaskbar) Render();
             return;
         }
-        // Dropped about level with the bar it is level with it, and dropped back where it rests it forgets the spot, so it
-        // keeps following when the bar grows or shrinks.
-        if (savedY.HasValue && Math.Abs(savedY.Value - snapY) <= Paint.Px(10)) savedY = null;
-        if (!savedY.HasValue && savedX.HasValue && Math.Abs(savedX.Value - snapX) <= Paint.Px(10)) savedX = null;
-        Changed();
-        Place();
-        SavePosition();
+        if (tip != null) tip.Hide();
+        clickClosed = PanelRunning ? PanelShown : pressedOn;
+        if (clickClosed != Panels.None)
+        {
+            if (PanelRunning && panelWanted == Panels.None) ClosePanel(); // otherwise it is still on its way
+            return;
+        }
+        int wait = Math.Min(ClickWait, (int)Native.GetDoubleClickTime());
+        clickWaits = wait > 0;
+        if (clickWaits) Native.SetTimer(Handle, (IntPtr)ClickTimer, (uint)wait, IntPtr.Zero);
+        else Clicked();
     }
 
     // the style a new pill starts with: the same as an existing one, if there is one
@@ -1092,7 +984,7 @@ abstract class DockPill : Layer
         {
             var lines = new List<string>();
             foreach (var line in File.ReadAllLines(other))
-                if (line.StartsWith("colour=") || line.StartsWith("size=") || line.StartsWith("weight=") || line.StartsWith("locked=")) lines.Add(line);
+                if (line.StartsWith("colour=") || line.StartsWith("size=") || line.StartsWith("weight=")) lines.Add(line);
             File.WriteAllLines(positionFile, lines);
         }
         catch (IOException) { }
@@ -1103,30 +995,37 @@ abstract class DockPill : Layer
         try
         {
             if (!File.Exists(positionFile)) return;
+            bool dock = true; // files from before version 1.2 know only one place, and which bar it was on
             foreach (var line in File.ReadAllLines(positionFile))
             {
                 var f = line.Split('=');
-                if (line == "host=taskbar") savedHost = "taskbar";
+                if (line == "host=taskbar") dock = false;
                 int n;
                 if (f.Length != 2 || !int.TryParse(f[1], out n)) continue;
-                if (f[0] == "locked") locked = n != 0;
-                if (f[0] == "x") savedX = n;
-                if (f[0] == "y") savedY = n;
+                if (f[0] == "locked") place.Locked = n != 0;
+                if (f[0] == "taskbar" && n >= 0 && n <= BarPlace.Whole) place.TaskbarHome = n;
+                if (f[0] == "dock" && n >= 0 && n <= BarPlace.Whole) place.DockHome = n;
+                if (f[0] == "x" && !place.Locked)
+                {
+                    int part = Math.Max(0, Math.Min(BarPlace.Whole, (int)((long)n * BarPlace.Whole / Math.Max(1, Native.GetSystemMetrics(0)))));
+                    if (dock) place.DockHome = part; else place.TaskbarHome = part;
+                }
                 if (f[0] == "colour") textColour = Color.FromArgb(unchecked(n | (int)0xFF000000));
                 if (f[0] == "size" && n >= 0 && n < Sizes.Length) textSize = n;
                 if (f[0] == "weight" && n >= 0 && n < Families.Length) textWeight = n;
             }
-            if (locked) savedX = savedY = null; // older versions let a locked pill be dragged along the bar
+            // Before 1.2 "locked" was how every pill began, and meant "beside the clock". Such a pill can be moved now.
+            if (place.TaskbarHome < 0 && place.DockHome < 0) place.Locked = false;
         }
         catch (IOException) { }
     }
 
     void SavePosition()
     {
-        var lines = new List<string> { "locked=" + (locked ? 1 : 0), "size=" + textSize, "weight=" + textWeight, "host=" + savedHost };
+        var lines = new List<string> { "locked=" + (place.Locked ? 1 : 0), "size=" + textSize, "weight=" + textWeight };
         if (!textColour.IsEmpty) lines.Add("colour=" + (textColour.ToArgb() & 0xFFFFFF));
-        if (savedX.HasValue) lines.Add("x=" + savedX);
-        if (savedY.HasValue) lines.Add("y=" + savedY);
+        if (place.TaskbarHome >= 0) lines.Add("taskbar=" + place.TaskbarHome);
+        if (place.DockHome >= 0) lines.Add("dock=" + place.DockHome);
         try { File.WriteAllLines(positionFile, lines); }
         catch (IOException) { }
     }
@@ -1147,12 +1046,14 @@ abstract class DockPill : Layer
     {
         foreach (var hook in hooks) Native.UnhookWinEvent(hook);
         hooks.Clear();
-        foreach (var hook in new[] { frontHook, dockHook, trayHook })
+        watch.Dispose();
+        foreach (var hook in new[] { frontHook, dockHook })
             if (hook != IntPtr.Zero) Native.UnhookWinEvent(hook);
-        frontHook = dockHook = trayHook = front = island = tray = IntPtr.Zero;
+        frontHook = dockHook = front = island = tray = IntPtr.Zero;
         dockProcess = 0;
         nextSearch = 0;
-        slot = shownWidth = 0;
+        slot = shownWidth = settledWidth = 0;
+        place.Leave();
         started = hidden = fading = solid = onTaskbar = upright = over = tracking = dragging = false;
         if (menu != null) menu.Destroy();
         Forget();
@@ -1161,10 +1062,9 @@ abstract class DockPill : Layer
 
     void Second()
     {
-        ChooseHost();
         Tick();
-        Evaluate();
-        if (!fading) Place();
+        if (!onTaskbar) { Evaluate(); if (!fading) Settle(); }
+        else if (!Child) Put(); // a full-screen app may have come or gone
         if (onTaskbar && Now >= nextColourRead) ReadBar();
         if (solid && !fading && Now >= nextColourRead) ReadIsland();
         if (!hidden && Now >= nextRaise && !PanelRunning) Raise();
@@ -1176,7 +1076,8 @@ abstract class DockPill : Layer
         if (Handle == IntPtr.Zero) return;
         Closing();
         SavePosition();
-        LeaveBar(); // hand the taskbar back as it was
+        place.Leave(); // hand the taskbar back as it was
+        watch.Dispose();
         if (panelHost != IntPtr.Zero) Native.PostMessage(panelHost, 0x10, IntPtr.Zero, IntPtr.Zero);
         if (menu != null) menu.Destroy();
         if (tip != null) tip.Destroy();
@@ -1184,7 +1085,6 @@ abstract class DockPill : Layer
         hooks.Clear();
         if (frontHook != IntPtr.Zero) Native.UnhookWinEvent(frontHook);
         if (dockHook != IntPtr.Zero) Native.UnhookWinEvent(dockHook);
-        if (trayHook != IntPtr.Zero) Native.UnhookWinEvent(trayHook);
         Destroy();
     }
 
@@ -1210,6 +1110,11 @@ abstract class DockPill : Layer
                     GC.Collect();
                 }
                 else if (id == FollowTimer) BarMoved();
+                else if (id == GlideTimer)
+                {
+                    if (!place.Gliding) Native.KillTimer(Handle, (IntPtr)GlideTimer);
+                    if (!place.Held) { X = place.ShownX; Slide(); }
+                }
                 else if (id == ClickTimer)
                 {
                     Native.KillTimer(Handle, (IntPtr)ClickTimer);
@@ -1222,14 +1127,14 @@ abstract class DockPill : Layer
                 }
                 return true;
             case 0x21: result = (IntPtr)3; return true; // a click never activates the pill
-            case 0x201: WarmPanel(); StartDrag(); return true;
+            case 0x201: WarmPanel(); StartDrag(At(l).X); return true;
             case 0x203:
                 clickWaits = false;
                 Native.KillTimer(Handle, (IntPtr)ClickTimer);
                 DoubleClicked(clickClosed);
                 return true;
             case 0x200:
-                if (dragging) Drag();
+                if (dragging) Drag(At(l).X);
                 else if (!tracking)
                 {
                     // ask to be told when the pointer rests on the pill, and when it leaves
@@ -1252,7 +1157,7 @@ abstract class DockPill : Layer
                 if (onTaskbar) Changed();
                 return true;
             case 0x202: EndDrag(); return true;
-            case 0x215: dragging = false; return true; // capture taken away
+            case 0x215: if (dragging) EndDrag(); return true; // capture taken away
             case 0x205: ShowMenu(); return true; // right button up
             case 0x7E: Nudge(); return true; // resolution changed
             case 0x1A: // a Windows setting, the theme or the accent colour changed: look at the bar again
@@ -1266,10 +1171,10 @@ abstract class DockPill : Layer
                 Changed();
                 Nudge();
                 return true;
-            case 0x11: Closing(); LeaveBar(); result = (IntPtr)1; return true; // signing out
+            case 0x11: Closing(); place.Leave(); result = (IntPtr)1; return true; // signing out
             case 0x16: Closing(); return true;
             case 0x10: Program.Exit(); return true;
-            default: return HearPanel(m, w, ref result) || Other(m, w, l);
+            default: return place.Hear(m, w, l) || HearPanel(m, w, ref result) || Other(m, w, l);
         }
     }
 }

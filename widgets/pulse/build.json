@@ -1,4 +1,5 @@
 {
+  "bar": true,
   "platform": "x64",
   "win32icon": "pulse.ico"
 }

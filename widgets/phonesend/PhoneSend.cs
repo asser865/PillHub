@@ -3764,6 +3764,7 @@ namespace PhoneSend
         public readonly Graphics Graphics;
         public readonly Bitmap Bitmap;
         internal readonly IntPtr Context;
+        internal readonly IntPtr Points; // the picture itself, four bytes each
         private readonly IntPtr picture, before;
 
         public LayeredSurface(int width, int height)
@@ -3779,6 +3780,7 @@ namespace PhoneSend
             IntPtr bits;
             Context = Native.CreateCompatibleDC(IntPtr.Zero);
             picture = Native.CreateDIBSection(Context, ref head, 0, out bits, IntPtr.Zero, 0);
+            Points = bits;
             if (picture == IntPtr.Zero)
             {
                 Native.DeleteDC(Context);
@@ -3897,8 +3899,19 @@ namespace PhoneSend
             Native.UpdateLayeredWindow(Handle, IntPtr.Zero, IntPtr.Zero, ref size, surface.Context, ref from, 0, ref blend, 2);
         }
 
+        // To another place on the screen, without drawing anything.
+        public void MoveTo(Point place)
+        {
+            Native.Pair at = new Native.Pair(place.X, place.Y);
+            if (inside != IntPtr.Zero) Native.ScreenToClient(inside, ref at);
+            Native.SetWindowPos(Handle, IntPtr.Zero, at.X, at.Y, 0, 0, Native.NoSize | Native.NoOrder | Native.NoActivate);
+        }
+
+        protected virtual bool Hear(ref Message m) { return false; }
+
         protected override void WndProc(ref Message m)
         {
+            if (Hear(ref m)) return;
             const int MouseActivate = 0x0021;
             if (m.Msg == MouseActivate) m.Result = (IntPtr)3; // a click must not take the keyboard from the program in use
             else base.WndProc(ref m);
@@ -3908,8 +3921,6 @@ namespace PhoneSend
     // One kind of bar that the pill can sit on. All measures are points on the screen.
     internal abstract class PillBar
     {
-        protected const string OtherPill = "NetSpeedPill.Layer";
-
         public float Scale = 1;
 
         public int Px(float size) { return (int)Math.Round(size * Scale); }
@@ -3919,9 +3930,8 @@ namespace PhoneSend
         public virtual bool OnlyRing { get { return false; } }       // no room for words
         public abstract int Height { get; }
         // Where a pill of this width goes. Returns false when there is no room or the bar is hidden.
-        public abstract bool Place(int width, IntPtr pill, out Point place);
+        public abstract bool Place(BarPlace spot, int width, IntPtr pill, out Point place);
         public virtual void Raise(IntPtr pill) { }
-        public virtual void Leave() { } // gives back what was taken from the bar
 
         internal static Func<IntPtr, uint> DpiOfWindow = Native.GetDpiForWindow; // the tests change the scaling with it
 
@@ -3934,28 +3944,6 @@ namespace PhoneSend
             }
             catch (EntryPointNotFoundException) { } // before Windows 10 1607
             using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero)) return graphics.DpiX / 96;
-        }
-
-        // Moves aside for NetSpeedPill, the user's other widget, which has up to two pills.
-        protected static Rectangle MakeWay(Rectangle place, IntPtr bar, bool upright, int gap)
-        {
-            for (int round = 0; round < 4; round++)
-            {
-                bool moved = false;
-                foreach (IntPtr parent in new IntPtr[] { bar, IntPtr.Zero })
-                    foreach (string title in new string[] { "NetSpeedPill", "NetSpeedPill prayers" })
-                    {
-                        IntPtr other = Native.FindWindowEx(parent, IntPtr.Zero, OtherPill, title);
-                        Native.Box box;
-                        if (other == IntPtr.Zero || !Native.IsWindowVisible(other) || !Native.TryGetBox(other, out box)) continue;
-                        if (!Rectangle.Inflate(box.Rectangle, upright ? 0 : gap - 1, upright ? gap - 1 : 0).IntersectsWith(place)) continue;
-                        if (upright) place.Y = box.Top - gap - place.Height;
-                        else place.X = box.Left - gap - place.Width;
-                        moved = true;
-                    }
-                if (!moved) break;
-            }
-            return place;
         }
 
         // A film or a game that fills the screen is not disturbed.
@@ -3976,166 +3964,75 @@ namespace PhoneSend
         }
     }
 
-    internal abstract class WindowsTaskbar : PillBar
+    // The taskbar of Windows. On Windows 10 the pill lives inside it and so is always there, whatever the bar does; on
+    // Windows 11, and on a bar at the side of the screen, it lies on top. BarPlace finds the place along the bar.
+    internal sealed class WindowsTaskbar : PillBar
     {
-        protected readonly IntPtr Tray;
-        protected Native.Box Bar;
+        private readonly IntPtr tray;
+        private Native.Box box;
 
-        protected WindowsTaskbar(IntPtr tray)
+        private WindowsTaskbar(IntPtr tray)
         {
-            Tray = tray;
+            this.tray = tray;
             Scale = ScaleOf(tray);
-            Native.TryGetBox(tray, out Bar);
+            Native.TryGetBox(tray, out box);
         }
 
-        public static IntPtr FindTray()
-        {
-            IntPtr tray = Native.FindWindow("Shell_TrayWnd", null);
-            return tray != IntPtr.Zero && Native.IsWindowVisible(tray) ? tray : IntPtr.Zero;
-        }
-
-        // The one that fits this version of Windows and the place of the taskbar, or null while there is no taskbar.
+        // Null while there is no taskbar.
         public static WindowsTaskbar Find()
         {
-            IntPtr tray = FindTray();
-            Native.Box bar;
-            if (!Native.TryGetBox(tray, out bar)) return null;
-            if (bar.Height <= bar.Width && WindowsBuild() < 22000)
-            {
-                SlotInTaskbar slot = new SlotInTaskbar(tray);
-                if (slot.IsThere) return slot;
-            }
-            return new BesideTray(tray);
+            IntPtr tray = BarMap.FindTray();
+            Native.Box box;
+            return Native.TryGetBox(tray, out box) ? new WindowsTaskbar(tray) : null;
         }
 
-        // Asked of the registry, because Windows tells programs an older version number.
-        private static int WindowsBuild()
-        {
-            using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
-            {
-                int build;
-                return key != null && int.TryParse(key.GetValue("CurrentBuildNumber") as string, out build) ? build : 0;
-            }
-        }
+        private bool IsUpright { get { return box.Height > box.Width; } }
+        public override IntPtr Inside { get { return IsUpright || BarMap.Windows11 ? IntPtr.Zero : tray; } }
+        public override bool OnlyRing { get { return IsUpright; } }
+        public override bool IsThere { get { return Native.IsWindow(tray) && Native.IsWindowVisible(tray); } }
+        public override int Height { get { return IsUpright ? Px(40) : Math.Max(Px(20), Math.Min(Px(43), box.Height - Px(4))); } }
+        public Rectangle Box { get { return box.Rectangle; } }
 
-        public override int Height { get { return Math.Max(Px(20), Math.Min(Px(43), Bar.Height - Px(4))); } }
-
-        // Reads where the bar is now. False while it has slid off the screen.
-        protected bool ReadBar()
-        {
-            if (!Native.TryGetBox(Tray, out Bar)) return false;
-            Rectangle seen = Rectangle.Intersect(Bar.Rectangle, Native.MainScreen(false));
-            return seen.Width >= Bar.Width / 2 && seen.Height >= Bar.Height / 2;
-        }
-    }
-
-    // Windows 10: a slot of its own inside the taskbar, between the app buttons and the tray. The list of app buttons is
-    // made narrower for it, the way taskbar meters have always done, so open apps can never cover the pill.
-    // The pill is a child of the strip that holds that list. NetSpeedPill takes it for a toolbar and moves over by itself.
-    internal sealed class SlotInTaskbar : WindowsTaskbar
-    {
-        private readonly IntPtr strip, apps;
-        private int appsEnd;            // where Explorer itself put the end of the list
-        private int slotStart = int.MaxValue;
-        private bool isTaken;
-
-        public SlotInTaskbar(IntPtr tray) : base(tray)
-        {
-            strip = Native.FindWindowEx(tray, IntPtr.Zero, "ReBarWindow32", null);
-            apps = strip == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(strip, IntPtr.Zero, "MSTaskSwWClass", null);
-        }
-
-        public override IntPtr Inside { get { return strip; } }
-
-        public override bool IsThere
-        {
-            get { return apps != IntPtr.Zero && Native.IsWindow(apps) && Native.IsWindowVisible(Tray) && Native.TryGetBox(Tray, out Bar) && Bar.Height <= Bar.Width; }
-        }
-
-        public override bool Place(int width, IntPtr pill, out Point place)
+        public override bool Place(BarPlace spot, int width, IntPtr pill, out Point place)
         {
             place = Point.Empty;
-            Native.Box list, room;
-            if (!Native.TryGetBox(Tray, out Bar) || !Native.TryGetBox(apps, out list) || !Native.TryGetBox(strip, out room)) return false;
-            if (appsEnd == 0 || list.Right > slotStart) appsEnd = list.Right; // Explorer laid the bar out again
-
-            int end = room.Right;
-            for (IntPtr window = Native.FindWindowEx(strip, IntPtr.Zero, null, null); window != IntPtr.Zero; window = Native.FindWindowEx(strip, window, null, null))
+            if (!Native.TryGetBox(tray, out box)) return false;
+            if (Inside == IntPtr.Zero)
             {
-                Native.Box box;
-                if (window != apps && window != pill && Native.IsWindowVisible(window) && Native.TryGetBox(window, out box)
-                    && box.Left > list.Left && box.Top < list.Bottom && box.Bottom > list.Top) end = Math.Min(end, box.Left);
+                Rectangle seen = Rectangle.Intersect(box.Rectangle, Native.MainScreen(false)); // it can slide off the screen
+                if (seen.Width < box.Width / 2 || seen.Height < box.Height / 2 || IsFullScreenInFront()) return false;
             }
-            // The title of a toolbar is drawn just before it, so Explorer's own end is the better one while it is close.
-            if (appsEnd <= end && end - appsEnd < Px(80)) end = appsEnd;
-
-            int start = end - width - Px(5);
-            if (start - list.Left < Px(100)) return false; // the apps need the room more
-            slotStart = start;
-            isTaken = true;
-            // Only ever narrower: NetSpeedPill makes the same list narrower still, and neither pushes the other back.
-            if (list.Right > start) Resize(list, start);
-            // Windows leaves room before its first icon, so the rest goes to the other side: then both look the same.
-            place = new Point(start + Px(4), Bar.Top + (Bar.Height - Height) / 2);
+            if (IsUpright)
+            {
+                Native.Box icons;
+                if (!Native.TryGetBox(Native.FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null), out icons) || icons.Top <= box.Top)
+                {
+                    icons = box; // not known: about its usual room
+                    icons.Top = box.Bottom - Px(180);
+                }
+                place = new Point(box.Left + (box.Width - width) / 2, icons.Top - Height - Px(5));
+                return place.Y >= box.Top;
+            }
+            BarMap map = BarMap.OfTaskbar(Scale);
+            if (map == null) return false;
+            spot.Find(pill, map, width);
+            place = new Point(spot.ShownX, box.Top + (box.Height - Height) / 2);
             return true;
         }
 
-        private void Resize(Native.Box list, int right)
-        {
-            Native.SetWindowPos(apps, IntPtr.Zero, 0, 0, right - list.Left, list.Height, Native.NoMove | Native.NoOrder | Native.NoActivate | Native.DoNotWait);
-        }
-
-        public override void Leave()
-        {
-            if (!isTaken) return;
-            isTaken = false;
-            slotStart = int.MaxValue;
-            Native.Box list, room;
-            if (!Native.TryGetBox(apps, out list) || !Native.TryGetBox(strip, out room)) return;
-            int right = Math.Min(appsEnd, room.Right);
-            if (right > list.Right) Resize(list, right);
-        }
-    }
-
-    // Windows 11, and a taskbar at the side of the screen: on top of the bar, just before the tray.
-    internal sealed class BesideTray : WindowsTaskbar
-    {
-        public BesideTray(IntPtr tray) : base(tray) { }
-
-        private bool IsUpright { get { return Bar.Height > Bar.Width; } }
-        public override bool OnlyRing { get { return IsUpright; } }
-        public override bool IsThere { get { return Native.IsWindow(Tray) && Native.IsWindowVisible(Tray); } }
-
-        public override bool Place(int width, IntPtr pill, out Point place)
-        {
-            place = Point.Empty;
-            if (!ReadBar() || IsFullScreenInFront()) return false;
-            Native.Box icons;
-            if (!Native.TryGetBox(Native.FindWindowEx(Tray, IntPtr.Zero, "TrayNotifyWnd", null), out icons)
-                || (IsUpright ? icons.Top <= Bar.Top : icons.Left <= Bar.Left))
-            {
-                icons = Bar; // not known: about its usual room
-                icons.Left = Bar.Right - Px(220);
-                icons.Top = Bar.Bottom - Px(180);
-            }
-            Rectangle wanted = IsUpright
-                ? new Rectangle(Bar.Left + (Bar.Width - width) / 2, icons.Top - Height - Px(5), width, Height)
-                : new Rectangle(icons.Left - Px(5) - width, Bar.Top + (Bar.Height - Height) / 2, width, Height);
-            wanted = MakeWay(wanted, Tray, IsUpright, Px(5));
-            place = wanted.Location;
-            return Bar.Rectangle.Contains(wanted);
-        }
-
-        public override int Height { get { return IsUpright ? Px(40) : base.Height; } }
-
-        // A click on the taskbar brings it above the pill.
+        // A click on the taskbar brings it above a pill that lies on it.
         public override void Raise(IntPtr pill)
         {
+            if (Inside != IntPtr.Zero)
+            {
+                BarPlace.KeepOnTop(pill);
+                return;
+            }
             IntPtr above = pill;
             for (int i = 0; i < 200 && above != IntPtr.Zero; i++)
             {
                 above = Native.GetWindow(above, 3);
-                if (above != Tray) continue;
+                if (above != tray) continue;
                 Native.SetWindowPos(pill, Native.Topmost, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate);
                 return;
             }
@@ -4154,7 +4051,6 @@ namespace PhoneSend
         private Native.Box box;
         private int inset, islandWidth;            // empty points at the left end of the island's window
         private double zoomSince = -1, clearSince = -1, nextRead;
-        private int rest; // where the pill lies when the user has not moved it
         private bool stripFollows = true, isSolid;
         private Color solid = Color.FromArgb(28, 28, 30), lastRead;
 
@@ -4179,11 +4075,6 @@ namespace PhoneSend
             return found == IntPtr.Zero ? null : new RustyBar(found);
         }
 
-        // Where the user put the pill: 0 is the left end of the screen and MostSpot the right one, so that the place still
-        // fits after a change of the resolution. Null: next to the right island.
-        public int? Spot;
-        public const int MostSpot = 100000;
-
         // Low, at the bottom right corner of the main screen.
         private static bool IsRightIsland(IntPtr window)
         {
@@ -4206,7 +4097,7 @@ namespace PhoneSend
         public bool IsOutdated { get { return ScaleOf(island) != Scale; } }
         public override int Height { get { return Px(43.2f); } }
 
-        public override bool Place(int width, IntPtr pill, out Point place)
+        public override bool Place(BarPlace spot, int width, IntPtr pill, out Point place)
         {
             place = Point.Empty;
             if (!Native.TryGetBox(island, out box) || IsFullScreenInFront()) return false;
@@ -4215,80 +4106,20 @@ namespace PhoneSend
                 islandWidth = box.Width; // icons came or went
                 nextRead = Math.Min(nextRead, clock.Elapsed.TotalSeconds + 0.5);
             }
-            int gap = Px(4.8f);
-            Rectangle wanted = new Rectangle(box.Left + inset - gap - width, box.Top + Px(3.2f), width, Height);
-            place = MakeWay(wanted, IntPtr.Zero, false, gap).Location;
-            rest = place.X;
-            Rectangle screen = Native.MainScreen(false);
-            if (Spot.HasValue) place.X = FindFree(screen.Left + (int)Math.Round((screen.Width - width) * (double)Spot.Value / MostSpot), width, gap);
-            return place.X >= screen.Left;
+            BarApi.Write(island, BarMap.InsetMark, inset); // for the other pills too
+            BarMap map = BarMap.OfDock(Scale);
+            if (map == null) return false;
+            spot.Find(pill, map, width);
+            place = new Point(spot.ShownX, box.Top + Px(3.2f));
+            return true;
         }
 
-        // Keeps the place that the pill was dropped at. Close to its usual one it follows the island again.
-        public void Drop(int left, int width)
-        {
-            Rectangle screen = Native.MainScreen(false);
-            Spot = left >= rest - Px(10) ? (int?)null
-                : (int)Math.Round(Math.Max(0, left - screen.Left) * (double)MostSpot / Math.Max(1, screen.Width - width));
-        }
-
-        // The place nearest to the wanted one where the pill covers neither the bar's islands nor NetSpeedPill.
-        private int FindFree(int wanted, int width, int gap)
-        {
-            Rectangle screen = Native.MainScreen(false);
-            int least = screen.Left, most = screen.Right - width;
-            wanted = Math.Max(least, Math.Min(wanted, most));
-            List<Native.Box> taken = new List<Native.Box>();
-            uint program;
-            Native.GetWindowThreadProcessId(island, out program);
-            int side = gap - inset; // the windows of the islands have an empty edge
-            Native.EnumWindows(delegate(IntPtr window, IntPtr data)
-            {
-                if (!Native.IsWindowVisible(window)) return true;
-                string type = Native.ClassOf(window);
-                Native.Box other;
-                int around;
-                if (type == WindowType)
-                {
-                    uint owner;
-                    Native.GetWindowThreadProcessId(window, out owner);
-                    if (owner != program || !IsIsland(window, out other)) return true;
-                    around = side;
-                }
-                else if (type == OtherPill)
-                {
-                    if (!Native.TryGetBox(window, out other) || other.Bottom <= box.Top || other.Top >= box.Bottom) return true;
-                    around = gap;
-                }
-                else return true;
-                other.Left -= around + width; // from here on ...
-                other.Right += around;        // ... to here the left end of the pill must not be
-                taken.Add(other);
-                return true;
-            }, IntPtr.Zero);
-
-            Predicate<int> isFree = delegate(int left)
-            {
-                return left >= least && left <= most && !taken.Exists(delegate(Native.Box b) { return left > b.Left && left < b.Right; });
-            };
-            if (isFree(wanted)) return wanted;
-            int best = wanted, distance = int.MaxValue; // when everything is taken it stays where the user wants it
-            foreach (Native.Box b in taken)
-                foreach (int left in new int[] { b.Left, b.Right })
-                    if (isFree(left) && Math.Abs(left - wanted) < distance)
-                    {
-                        best = left;
-                        distance = Math.Abs(left - wanted);
-                    }
-            return best;
-        }
-
-        // Right behind the island, never over it, and below NetSpeedPill, which wants the same place.
+        // Right behind the island, never over it; other pills may lie in between.
         // The bar lays a dark strip next to its island, and a pill in between would end up under it.
         public override void Raise(IntPtr pill)
         {
             IntPtr after = island;
-            for (IntPtr next = Native.GetWindow(after, 2); next != IntPtr.Zero && next != pill && Native.ClassOf(next) == OtherPill; next = Native.GetWindow(next, 2)) after = next;
+            for (IntPtr next = Native.GetWindow(after, 2); next != IntPtr.Zero && next != pill && (BarApi.Read(next, BarMap.Mark, -1) >= 0 || Native.ClassOf(next) == "NetSpeedPill.Layer"); next = Native.GetWindow(next, 2)) after = next;
             if (Native.GetWindow(after, 2) != pill)
                 Native.SetWindowPos(pill, after, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate);
         }
@@ -4383,7 +4214,7 @@ namespace PhoneSend
         void PillClicked(Rectangle pill);
         void PillMenu(Rectangle pill);
         void PillDropped(Outgoing item);
-        void PillMoved(int? spot); // null: back at its usual place
+        void PillMoved(BarPlace spot); // null: back at its usual place
     }
 
     // What the pill shows.
@@ -4645,10 +4476,10 @@ namespace PhoneSend
         private PillBar bar;
         private Motion motion;
         private System.Windows.Forms.Timer look, settle, moodTimer, tipTimer;
+        private BarWatch watch;
         private PillTip tip;
         private Native.WindowEvent happened;
         private readonly List<IntPtr> hooks = new List<IntPtr>();
-        private readonly List<IntPtr> barHooks = new List<IntPtr>();
         private readonly Stopwatch sinceLook = Stopwatch.StartNew();
         private int settleStep, problems;
         private bool isDrawn; // on the bar that is used now
@@ -4657,21 +4488,21 @@ namespace PhoneSend
         private Point place;
         private string connection = "Connecting...";
         private bool isSending, isOver, isDropping, hasNews;
-        private int? spot;              // where the user put it on the Rusty Files bar
-        private bool isLocked;
-        private volatile bool canMove;
-        private bool isPressed, isMoving, hasMoved;
-        private Point grabbed;          // the point of the pill that is held
-        private float slide;            // how far it still has to glide to its place
+        private readonly BarPlace spot; // where along the bar, and whether it is locked there
+        private volatile bool canMove, canReset;
+        private bool isPressed, hasMoved, isLight;
+        private double nextLight;
+        private readonly Stopwatch clock = Stopwatch.StartNew();
         private double progress = -1;
         private PillMood? momentary;
         private string news;
 
-        public Pill(IPillHost host, int? spot, bool isLocked)
+        public Pill(IPillHost host, BarPlace spot)
         {
             this.host = host;
             this.spot = spot;
-            this.isLocked = isLocked;
+            spot.Changed = delegate { host.PillMoved(spot); };
+            spot.Look = LookAgain;
             thread = new Thread(Run);
             thread.IsBackground = true;
             thread.Name = "Pill";
@@ -4689,17 +4520,14 @@ namespace PhoneSend
         // Where it is on the screen. Empty while it is not shown.
         public Rectangle Bounds { get { lock (gate) return bounds; } }
 
-        // True on the Rusty Files bar. In the Windows taskbar it has a fixed space of its own.
+        // False on a taskbar at the side of the screen, where it has a fixed space.
         public bool CanMove { get { return canMove; } }
+        // Somewhere else than it was in the beginning.
+        public bool CanReset { get { return canReset; } }
 
-        public void SetLocked(bool locked)
-        {
-            Do(delegate
-            {
-                isLocked = locked;
-                if (locked) EndMove();
-            });
-        }
+        public void SetLocked(bool locked) { Do(delegate { spot.SetLocked(locked); }); }
+
+        public void ResetPlace() { Do(delegate { spot.Reset(); }); }
 
         // What can be read on it.
         public string Words { get { lock (gate) return words; } }
@@ -4794,6 +4622,7 @@ namespace PhoneSend
             ready.Set();
             try
             {
+                watch = new BarWatch(LookAgain);
                 look.Start();
                 Do(LookAgain);
                 Application.Run(context);
@@ -4814,6 +4643,7 @@ namespace PhoneSend
             foreach (IntPtr hook in hooks) Native.UnhookWinEvent(hook);
             foreach (System.Windows.Forms.Timer timer in new System.Windows.Forms.Timer[] { look, settle, moodTimer, tipTimer }) timer.Dispose();
             motion.Dispose();
+            if (watch != null) watch.Dispose();
             UseBar(null);
             DropWindow();
             tip.Dispose();
@@ -4863,20 +4693,17 @@ namespace PhoneSend
 
         private void UseBar(PillBar next)
         {
-            if (bar != null) bar.Leave();
-            foreach (IntPtr hook in barHooks) Native.UnhookWinEvent(hook);
-            barHooks.Clear();
+            spot.Leave();
             bar = next;
             if (surface != null) surface.Dispose();
             if (painter != null) painter.Dispose();
             surface = null;
             painter = null;
             isDrawn = false;
-            isPressed = isMoving = false;
-            slide = 0;
-            RustyBar rusty = bar as RustyBar;
-            canMove = rusty != null;
-            if (rusty != null) rusty.Spot = spot;
+            isPressed = false;
+            nextLight = 0;
+            canMove = bar != null && !bar.OnlyRing;
+            look.Interval = bar is RustyBar || bar != null && bar.Inside == IntPtr.Zero ? 1000 : 5000; // inside the taskbar BarWatch tells of changes
             if (bar == null)
             {
                 SetShown(false);
@@ -4885,27 +4712,14 @@ namespace PhoneSend
             }
             painter = new PillPainter(bar.Scale, bar.Height, bar.OnlyRing, bar is RustyBar);
             surface = new LayeredSurface(painter.Width, bar.Height);
-            WatchTaskbar();
             ReadColors();
             frame.Back = wantedBack; // no fading on arrival
             frame.Ink = wantedInk;
         }
 
-        // Showing, hiding and moving of the taskbar's own windows. The taskbar is watched while the Rusty bar is
-        // used as well: it comes back when that one is switched off.
-        private void WatchTaskbar()
-        {
-            IntPtr tray = Native.FindWindow("Shell_TrayWnd", null);
-            uint process, trayThread = tray == IntPtr.Zero ? 0 : Native.GetWindowThreadProcessId(tray, out process);
-            if (trayThread == 0) return;
-            Native.GetWindowThreadProcessId(tray, out process);
-            barHooks.Add(Native.SetWinEventHook(0x8002, 0x8003, IntPtr.Zero, happened, process, trayThread, 2));
-            barHooks.Add(Native.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, happened, process, trayThread, 2));
-        }
-
         private void PlaceNow()
         {
-            if (isMoving && window != null) return; // it is in the user's hand
+            if (spot.Held && window != null) return; // it is in the user's hand
             if (window == null) NewWindow();
             Point before = place;
             if (!window.LiveIn(bar.Inside))
@@ -4914,11 +4728,13 @@ namespace PhoneSend
                 DropWindow(); // the next look tries it with a new one
                 return;
             }
-            if (!bar.Place(painter.Width, window.Handle, out place))
+            if (!bar.Place(spot, painter.Width, window.Handle, out place))
             {
                 SetShown(false);
                 return;
             }
+            canReset = spot.HasHome;
+            if (spot.Gliding) motion.Start();
             if (place != before || !window.IsShown || !isDrawn) Render();
             SetShown(true);
             bar.Raise(window.Handle);
@@ -4935,9 +4751,15 @@ namespace PhoneSend
         {
             RustyBar rusty = bar as RustyBar;
             Color back = rusty == null ? Color.Transparent : rusty.ReadLook();
-            bool isLight = rusty == null ? !Look.UsesDark("SystemUsesLightTheme")
+            WindowsTaskbar taskbar = bar as WindowsTaskbar;
+            if (taskbar != null && window != null && window.IsShown && clock.Elapsed.TotalSeconds >= nextLight)
+            {
+                nextLight = clock.Elapsed.TotalSeconds + 4;
+                isLight = BarLook.IsLight(taskbar.Box, place.X, painter.Width, isLight);
+            }
+            bool isBright = rusty == null ? isLight
                 : back.A == 255 && 0.299 * back.R + 0.587 * back.G + 0.114 * back.B > 140;
-            Color ink = isLight ? Color.FromArgb(17, 18, 22) : Color.FromArgb(240, 240, 243);
+            Color ink = isBright ? Color.FromArgb(17, 18, 22) : Color.FromArgb(240, 240, 243);
             if (back == wantedBack && ink == wantedInk) return;
             wantedBack = back;
             wantedInk = ink;
@@ -4947,6 +4769,7 @@ namespace PhoneSend
         private void OnWindowEvent(IntPtr hook, uint what, IntPtr source, int item, int child, uint thread, uint time)
         {
             if (what >= 0x8000 && (item != 0 || child != 0)) return; // windows only, not carets and pointers
+            if (bar != null && bar.Inside != IntPtr.Zero) return; // BarWatch looks after that
             // Something moved: look now, and again while the windows finish changing.
             if (sinceLook.ElapsedMilliseconds > 40) LookAgain();
             settleStep = 0;
@@ -4966,7 +4789,7 @@ namespace PhoneSend
 
         private void NewWindow()
         {
-            window = new LayeredWindow(WindowTitle, false);
+            window = new PillShape(WindowTitle, spot);
             window.AccessibleName = "PhoneSend";
             window.AccessibleRole = AccessibleRole.PushButton;
             window.AllowDrop = true;
@@ -4996,7 +4819,8 @@ namespace PhoneSend
             if (window == null) return;
             LayeredWindow old = window;
             window = null;
-            isOver = isDropping = isDrawn = isPressed = isMoving = false;
+            isOver = isDropping = isDrawn = isPressed = false;
+            spot.Leave();
             old.Dispose();
         }
 
@@ -5005,44 +4829,31 @@ namespace PhoneSend
             HideTip();
             hasMoved = false;
             isPressed = e.Button == MouseButtons.Left;
-            grabbed = e.Location;
+            if (isPressed) spot.Grab(e.X);
         }
 
         private void OnMouseMove(object source, MouseEventArgs e)
         {
-            if (!isPressed || !canMove || isLocked || !window.IsShown) return;
-            int way = e.X - grabbed.X;
-            if (!isMoving)
+            if (!isPressed || !window.IsShown || !spot.Drag(e.X, bar.Px(4))) return;
+            if (!hasMoved)
             {
-                if (Math.Abs(way) < bar.Px(4)) return; // a hand that shakes while it clicks
-                isMoving = hasMoved = true;
-                slide = 0;
+                hasMoved = true;
                 window.Cursor = Cursors.SizeWE;
-                Native.SetWindowPos(window.Handle, Native.Topmost, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate); // over the islands on its way
+                if (bar.Inside == IntPtr.Zero) Native.SetWindowPos(window.Handle, Native.Topmost, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate); // over the islands on its way
             }
-            Rectangle screen = Native.MainScreen(false);
-            place.X = Math.Max(screen.Left, Math.Min(place.X + way, screen.Right - painter.Width));
+            place.X = spot.X;
             lock (gate) bounds.Location = place;
-            Render();
+            window.MoveTo(place); // only moved: nothing is drawn or worked out again on the way
         }
 
         // Let go: it glides from there to the nearest place where it covers nothing.
         private void EndMove()
         {
             isPressed = false;
-            if (!isMoving) return;
-            isMoving = false;
+            if (!spot.Held) return;
             window.Cursor = Cursors.Default;
-            RustyBar rusty = bar as RustyBar;
-            if (rusty == null) return;
-            int from = place.X;
-            rusty.Drop(from, painter.Width);
-            spot = rusty.Spot;
+            spot.Drop();
             PlaceNow();
-            slide = Motion.IsWanted ? from - place.X : 0;
-            Render();
-            motion.Start();
-            host.PillMoved(spot);
         }
 
         private void OnMouseUp(object source, MouseEventArgs e)
@@ -5085,7 +4896,7 @@ namespace PhoneSend
         {
             tipTimer.Stop();
             if (!isOver || isDropping || bar == null) return;
-            tip.Show(Bounds, bar.Scale, connection, hasNews ? news : null, canMove && !isLocked);
+            tip.Show(Bounds, bar.Scale, connection, hasNews ? news : null, canMove && !spot.Locked);
         }
 
         private void HideTip()
@@ -5154,11 +4965,15 @@ namespace PhoneSend
             else frame.Progress = -1;
             bool turns = (frame.Mood == PillMood.Connecting || frame.Mood == PillMood.Sending && frame.Progress < 0) && Motion.IsWanted;
             if (turns) frame.Turn = (float)((frame.Turn + seconds / TurnSeconds) % 1);
-            slide = Motion.Approach(slide, 0, seconds, 16, 0.5f);
+            if (spot.Gliding || spot.HasPlace && place.X != spot.X)
+            {
+                place.X = spot.ShownX;
+                lock (gate) if (!bounds.IsEmpty) bounds.Location = place;
+            }
             frame.Back = Near(frame.Back, wantedBack, seconds);
             frame.Ink = Near(frame.Ink, wantedInk, seconds);
             Render();
-            return turns || slide != 0 || frame.Change < 1 || frame.Over != (isOver ? 1 : 0) || target >= 0 && frame.Progress != target
+            return turns || spot.Gliding || frame.Change < 1 || frame.Over != (isOver ? 1 : 0) || target >= 0 && frame.Progress != target
                 || frame.Back != wantedBack || frame.Ink != wantedInk;
         }
 
@@ -5172,9 +4987,22 @@ namespace PhoneSend
         {
             if (painter == null || window == null || !window.IsAlive) return;
             painter.Draw(surface.Graphics, frame);
-            window.Present(surface, new Point(place.X + (int)Math.Round(slide), place.Y), 255);
+            if (bar is WindowsTaskbar && frame.Over == 0 && frame.Mood != PillMood.Drop) // readable on a see-through bar too
+            {
+                surface.Graphics.Flush(FlushIntention.Sync);
+                BarLook.Shade(surface.Points, surface.Width, surface.Height, bar.Scale, frame.Ink.R > 128, 12);
+            }
+            window.Present(surface, place, 255);
             isDrawn = true;
         }
+    }
+
+    // The pill's window. It also hears what the other pills and Pill Hub have to tell.
+    internal sealed class PillShape : LayeredWindow
+    {
+        private readonly BarPlace spot;
+        public PillShape(string title, BarPlace spot) : base(title, false) { this.spot = spot; }
+        protected override bool Hear(ref Message m) { return m.Msg >= 0xC000 && spot.Hear((uint)m.Msg, m.WParam, m.LParam); }
     }
 
     // The small card above the pill while the pointer rests on it.
@@ -5231,7 +5059,7 @@ namespace PhoneSend
         private const int LongestTooltip = 63;
         private const int LongestTitle = 60;
         private const int LongestText = 250;
-        private const string PillOption = "pill", PinOption = "pinned", PlaceOption = "pillPlace", LockOption = "pillLocked";
+        private const string PillOption = "pill", PinOption = "pinned", DockOption = "pillPlace", TaskbarOption = "pillTaskbar", LockOption = "pillLocked";
 
         private readonly AppEnvironment environment;
         private readonly Settings settings;
@@ -5281,9 +5109,7 @@ namespace PhoneSend
             pillItem.Click += delegate { SwitchPill(pill == null); };
             lockItem.Click += delegate
             {
-                bool locked = !IsPillLocked;
-                Try(delegate { settings.SetOption(LockOption, locked ? 1 : (long?)null); });
-                if (pill != null) pill.SetLocked(IsPillLocked);
+                if (pill != null) pill.SetLocked(!IsPillLocked);
             };
             MenuLook.Apply(menu);
             open.Font = new Font(menu.Font, FontStyle.Bold);
@@ -5413,17 +5239,36 @@ namespace PhoneSend
 
         private void StartPill()
         {
-            long place = settings.GetOption(PlaceOption, -1);
-            pill = new Pill(this, place < 0 || place > RustyBar.MostSpot ? (int?)null : (int)place, IsPillLocked);
+            BarPlace place = new BarPlace();
+            place.DockHome = ReadPlace(DockOption);
+            place.TaskbarHome = ReadPlace(TaskbarOption);
+            place.Locked = IsPillLocked && (place.DockHome >= 0 || place.TaskbarHome >= 0);
+            pill = new Pill(this, place);
             pill.Start();
             pill.ShowConnection(connection);
         }
 
         private bool IsPillLocked { get { return settings.GetOption(LockOption, 0) != 0; } }
 
-        public void PillMoved(int? spot)
+        private int ReadPlace(string option)
         {
-            OnMainThread(delegate { Try(delegate { settings.SetOption(PlaceOption, spot); }); });
+            long place = settings.GetOption(option, -1);
+            return place < 0 || place > BarPlace.Whole ? -1 : (int)place;
+        }
+
+        public void PillMoved(BarPlace spot)
+        {
+            int dock = spot.DockHome, taskbar = spot.TaskbarHome;
+            bool locked = spot.Locked;
+            OnMainThread(delegate
+            {
+                Try(delegate
+                {
+                    settings.SetOption(DockOption, dock < 0 ? (long?)null : dock);
+                    settings.SetOption(TaskbarOption, taskbar < 0 ? (long?)null : taskbar);
+                    settings.SetOption(LockOption, locked ? 1 : (long?)null);
+                });
+            });
         }
 
         private void StopPill()

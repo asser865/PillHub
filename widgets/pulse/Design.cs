@@ -57,7 +57,7 @@ sealed class Design
             g.DrawString(text,f,b,new PointF(x,cy),sf);
         }
     }
-    public void Pill(Sample s,float w,float h,bool bar,bool light,bool glass,bool hover)
+    public void Pill(Sample s,int[] parts,float w,float h,bool bar,bool light,bool glass,bool hover)
     {
         if (!bar)
         {
@@ -65,14 +65,15 @@ sealed class Design
             if (glass) Box(.5f,.5f,w-1,h-1,(h-1)/2,0x25ffffff,true);
         }
         else Box(0,0,w,h,4,hover?0x22ffffffu:0x01010101u);
-        float pitch=(w-(bar?4:16))/3;
+        float pitch=(w-(bar?4:16))/parts.Length;
         bool shortBar=h<32;
-        for(int i=0;i<3;i++)
+        for(int k=0;k<parts.Length;k++)
         {
-            float x=w*.5f+(i-1)*pitch;
+            int i=parts[k];
+            float x=w*.5f+(k-(parts.Length-1)/2f)*pitch;
             Label(Names[i],x,h*.5f-(shortBar?5.6f:8.1f),shortBar?8.6f:10.1f,light?Dark[i]:Colors[i],true,1);
             Label(s.Percent(i),x,h*.5f+(shortBar?5f:6.2f),shortBar?11f:pitch<38?12f:13.8f,light?0xff15151a:Ink,true,1);
-            if(i<2 && pitch>39) Line(x+pitch/2,h*.28f,x+pitch/2,h*.72f,light?0x30000000u:0x25ffffffu,.8f);
+            if(k<parts.Length-1 && pitch>39) Line(x+pitch/2,h*.28f,x+pitch/2,h*.72f,light?0x30000000u:0x25ffffffu,.8f);
         }
     }
     void Trace(List<PointF> points,uint color,float top)
