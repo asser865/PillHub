@@ -1,7 +1,7 @@
 {
   "id": "netspeed",
   "name": "NetSpeedPill",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "asser865",
   "description": "Internet speed, data use and prayer times on the taskbar.",
   "exe": "NetSpeedPill.exe",
@@ -13,7 +13,15 @@
       "name": "Net speed",
       "description": "Upload and download speed, and how much data you used today. Double-click the pill for the whole month.",
       "preview": "preview-speed.png",
-      "hiddenBy": "no-speed.txt"
+      "hiddenBy": "no-speed.txt",
+      "window": "NetSpeedPill",
+      "quick": [
+        "Apps using the internet",
+        "Usage details",
+        "Open usage file",
+        "Lock position",
+        "Back to its usual place"
+      ]
     },
     {
       "id": "prayer",
@@ -21,7 +29,14 @@
       "description": "The next prayer and how long is left. Click the pill for all of today's times.",
       "icon": "icon-prayer.png",
       "preview": "preview-prayer.png",
-      "hiddenBy": "no-prayers.txt"
+      "hiddenBy": "no-prayers.txt",
+      "window": "NetSpeedPill prayers",
+      "quick": [
+        "Today's times",
+        "Quiet for today",
+        "Lock position",
+        "Back to its usual place"
+      ]
     }
   ],
   "data": [
@@ -37,6 +52,7 @@
   "settings": [
     {
       "pill": "speed",
+      "group": "Data",
       "label": "Monthly limit",
       "help": "Shown in the month view. 0 means no limit.",
       "type": "number",
@@ -50,8 +66,9 @@
     },
     {
       "pill": "speed",
+      "group": "Text on the pill",
       "key": "size",
-      "label": "Text size",
+      "label": "Size",
       "type": "choice",
       "file": "position.txt",
       "default": "1",
@@ -64,8 +81,9 @@
     },
     {
       "pill": "speed",
+      "group": "Text on the pill",
       "key": "weight",
-      "label": "Text weight",
+      "label": "Weight",
       "type": "choice",
       "file": "position.txt",
       "default": "3",
@@ -78,8 +96,9 @@
     },
     {
       "pill": "speed",
+      "group": "Text on the pill",
       "key": "colour",
-      "label": "Text colour",
+      "label": "Colour",
       "type": "color",
       "file": "position.txt",
       "default": "",
@@ -95,16 +114,8 @@
       ]
     },
     {
-      "pill": "speed",
-      "key": "locked",
-      "label": "Lock in place",
-      "help": "Switch this off to drag the pill where you want it.",
-      "type": "toggle",
-      "file": "position.txt",
-      "default": "1"
-    },
-    {
       "pill": "prayer",
+      "group": "Place",
       "key": "City",
       "label": "City",
       "type": "choice",
@@ -213,6 +224,7 @@
     },
     {
       "pill": "prayer",
+      "group": "Place",
       "key": "Method",
       "label": "Calculation method",
       "help": "Choosing a city sets its usual method.",
@@ -233,6 +245,7 @@
     },
     {
       "pill": "prayer",
+      "group": "Place",
       "key": "HanafiAsr",
       "label": "Later Asr (Hanafi)",
       "type": "toggle",
@@ -245,6 +258,7 @@
     },
     {
       "pill": "prayer",
+      "group": "Times and notices",
       "key": "Use24Hour",
       "label": "Clock",
       "type": "choice",
@@ -257,6 +271,7 @@
     },
     {
       "pill": "prayer",
+      "group": "Times and notices",
       "key": "Notify",
       "label": "Notice at prayer time",
       "help": "A small card and a soft sound.",
@@ -270,6 +285,7 @@
     },
     {
       "pill": "prayer",
+      "group": "Times and notices",
       "key": "RemindMinutes",
       "label": "Remind me before",
       "type": "choice",
@@ -285,8 +301,9 @@
     },
     {
       "pill": "prayer",
+      "group": "Text on the pill",
       "key": "size",
-      "label": "Text size",
+      "label": "Size",
       "type": "choice",
       "file": "prayer-position.txt",
       "default": "1",
@@ -299,8 +316,9 @@
     },
     {
       "pill": "prayer",
+      "group": "Text on the pill",
       "key": "weight",
-      "label": "Text weight",
+      "label": "Weight",
       "type": "choice",
       "file": "prayer-position.txt",
       "default": "2",
@@ -313,8 +331,9 @@
     },
     {
       "pill": "prayer",
+      "group": "Text on the pill",
       "key": "colour",
-      "label": "Text colour",
+      "label": "Colour",
       "type": "color",
       "file": "prayer-position.txt",
       "default": "",
@@ -328,15 +347,6 @@
         { "value": "16747069", "label": "Orange" },
         { "value": "16740270", "label": "Pink" }
       ]
-    },
-    {
-      "pill": "prayer",
-      "key": "locked",
-      "label": "Lock in place",
-      "help": "Switch this off to drag the pill where you want it.",
-      "type": "toggle",
-      "file": "prayer-position.txt",
-      "default": "1"
     }
   ]
 }

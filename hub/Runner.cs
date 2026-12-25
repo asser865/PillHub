@@ -187,6 +187,8 @@ partial class Hub
         var start = new ProcessStartInfo(w.Exe, args) { UseShellExecute = false, WorkingDirectory = w.Folder };
         start.EnvironmentVariables["PILLHUB"] = "1";
         start.EnvironmentVariables["PILLHUB_QUIT"] = QuitName(w);
+        start.EnvironmentVariables["PILLHUB_EXE"] = Exe; // with these its menu opens its settings here
+        start.EnvironmentVariables["PILLHUB_ARGS"] = SameArgs;
         using (var p = Process.Start(start)) return p.Id;
     }
 

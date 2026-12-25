@@ -9,7 +9,7 @@ try {
     Copy-Item "$root\dist\PillHub\widgets" "$work\widgets" -Recurse
     $o = @('/nologo', '/target:exe', '/codepage:65001', "/out:$work\Shots.exe", '/main:Shots', "/win32manifest:$root\hub\app.manifest", "/resource:$root\hub\hub.ico,hub.ico", "/resource:$root\hub\Theme.xaml,Theme.xaml")
     foreach ($r in 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll') { $o += "/r:$fw\$r" }
-    foreach ($c in 'Model', 'Runner', 'Store', 'Hub', 'Window') { $o += "$root\hub\$c.cs" }
+    foreach ($c in Get-ChildItem "$root\hub" -Filter *.cs) { if ($c.Name -ne 'Program.cs') { $o += $c.FullName } }
     & "$fw\csc.exe" @o "$PSScriptRoot\Shots.cs"
     if ($LASTEXITCODE -ne 0) { throw 'It did not build.' }
     & "$work\Shots.exe" $work (Resolve-Path $To).Path

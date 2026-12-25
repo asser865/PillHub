@@ -13,6 +13,7 @@ partial class Hub
 {
     public readonly string Root, Exe, Key;
     public readonly Config Config;
+    public string SameArgs = ""; // how this copy was started, for one that is to find it
     public volatile List<Widget> Widgets = new List<Widget>(); // replaced as a whole, never changed in place
     public event Action Changed;                               // raised on the worker
 
@@ -118,6 +119,35 @@ partial class Hub
         if (stopPills) Do(delegate { foreach (var w in Widgets) StopNow(w); });
         Finish();
         work.CompleteAdding();
+    }
+
+    // ---- "show me the settings of this pill", asked by a second copy of the hub that a pill's menu starts ----
+
+    string ShowFile { get { return Path.Combine(CacheFolder, "show.txt"); } }
+
+    public void AskToShow(string pill)
+    {
+        try
+        {
+            Directory.CreateDirectory(CacheFolder);
+            File.WriteAllText(ShowFile, pill);
+        }
+        catch (IOException e) { Log.Write(e); }
+        catch (UnauthorizedAccessException e) { Log.Write(e); }
+    }
+
+    // "netspeed/prayer", once; null when nothing was asked for
+    public string WhatToShow()
+    {
+        try
+        {
+            if (!File.Exists(ShowFile)) return null;
+            string pill = File.ReadAllText(ShowFile).Trim();
+            File.Delete(ShowFile);
+            return pill;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     public void SigningOut() { leaving = true; }

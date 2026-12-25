@@ -817,7 +817,7 @@ abstract class DockPill : Layer
         {
             popup.Add("\uE72E", "Lock position", place.Locked ? "stays exactly here" : "drag the pill left or right", place.Locked,
                 delegate { place.SetLocked(!place.Locked); });
-            if (place.HasHome && !place.Locked) popup.Add("\uE72C", left ? "Back to the start of the bar" : "Back beside the clock", null, null, delegate { place.Reset(); });
+            if (place.HasHome && !place.Locked) popup.Add("\uE72C", "Back to its usual place", null, null, delegate { place.Reset(); });
         }
         if (!Program.InHub) popup.Add("\uE7E8", "Start with Windows", startup ? "opens when you sign in" : "only when you open it", startup,
             delegate { SwitchStartup(!startup); });

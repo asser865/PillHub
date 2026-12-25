@@ -1,7 +1,7 @@
 {
   "id": "phonesend",
   "name": "PhoneSend",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "author": "asser865",
   "description": "Send text, photos and files between this PC and your phone through your own Telegram bot.",
   "exe": "PhoneSend.exe",
@@ -12,6 +12,44 @@
     "label": "Open PhoneSend",
     "args": ""
   },
-  "settings": [],
-  "hint": "The first time, PhoneSend opens its setup and helps you connect your bot. Its settings are encrypted, so you change them in PhoneSend itself: right-click its pill."
+  "settings": [
+    {
+      "key": "pill",
+      "group": "On the taskbar",
+      "label": "Show the pill",
+      "help": "Without it, PhoneSend is only an icon beside the clock.",
+      "type": "toggle",
+      "file": "options.ini",
+      "default": "1"
+    },
+    {
+      "key": "shortcut",
+      "group": "Sending and receiving",
+      "label": "Ctrl+Alt+C sends what you copied",
+      "help": "Switch it off if another program uses these keys.",
+      "type": "toggle",
+      "file": "options.ini",
+      "default": "1"
+    },
+    {
+      "key": "notices",
+      "group": "Sending and receiving",
+      "label": "Notice when something arrives",
+      "help": "Problems are always shown.",
+      "type": "toggle",
+      "file": "options.ini",
+      "default": "1"
+    }
+  ],
+  "hint": "The first time, PhoneSend helps you connect your own Telegram bot. The bot and your texts are stored encrypted, so they are not shown here.",
+  "quick": [
+    "Send clipboard now",
+    "Open FromPhone folder",
+    "Lock position",
+    "Back to its usual place",
+    "Remove from this PC"
+  ],
+  "data": [
+    "options.ini"
+  ]
 }

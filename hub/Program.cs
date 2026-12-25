@@ -22,7 +22,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        string root = null, catalog = null, open = null;
+        string root = null, catalog = null, open = null, pill = null;
         bool background = false;
         int after = 0;
         for (int i = 0; i < args.Length; i++)
@@ -32,6 +32,7 @@ static class Program
             else if (args[i] == "--after" && next != null) { int.TryParse(next, out after); i++; }
             else if (args[i] == "--root" && next != null) { root = next; i++; }       // for trying things out
             else if (args[i] == "--catalog" && next != null) { catalog = next; i++; } // the same
+            else if (args[i] == "--show" && next != null) { pill = next; i++; } // open the window at this pill
             else if (args[i].EndsWith(".pill", StringComparison.OrdinalIgnoreCase)) open = Path.GetFullPath(args[i]);
         }
         Os.SetProcessDPIAware();
@@ -55,6 +56,7 @@ static class Program
         using (new Mutex(true, @"Local\PillHub." + hub.Key, out first))
         using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\PillHub.Show." + hub.Key))
         {
+            if (pill != null) hub.AskToShow(pill);
             if (!first)
             {
                 Os.AllowSetForegroundWindow(-1);
@@ -62,6 +64,7 @@ static class Program
                 return 0;
             }
             string same = "--root \"" + root + "\"" + (catalog == null ? "" : " --catalog \"" + catalog + "\"");
+            hub.SameArgs = same;
             new App(hub, show, same).Run(!background, open);
         }
         return 0;
@@ -156,6 +159,7 @@ class App
         app.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) { Log.Write(e.Exception); e.Handled = true; };
         var w = new HubWindow(hub);
         window = w;
+        w.ShowPill(hub.WhatToShow());
         if (file != null) w.Loaded += delegate { w.AskToAdd(file); };
         app.Run(w);
         window = null;
@@ -174,6 +178,7 @@ class App
     {
         var w = (HubWindow)window;
         if (w.WindowState == System.Windows.WindowState.Minimized) w.WindowState = System.Windows.WindowState.Normal;
+        w.ShowPill(hub.WhatToShow());
         w.Activate();
     }
 

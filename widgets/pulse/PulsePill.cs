@@ -10,7 +10,7 @@ using System.Threading;
 [assembly: AssemblyTitle("PulsePill")]
 [assembly: AssemblyDescription("Local CPU, memory and GPU monitor")]
 [assembly: AssemblyProduct("PulsePill")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 static class Log
 {
@@ -205,7 +205,7 @@ sealed class Pulse : Layer
             AppendMenu(menu,0,(UIntPtr)11,"Open Task Manager");
             AppendMenu(menu,0x800,UIntPtr.Zero,null);
             AppendMenu(menu,place.Locked?8u:0u,(UIntPtr)17,"Lock position");
-            if(place.HasHome && !place.Locked) AppendMenu(menu,0,(UIntPtr)13,Slot.Bar?"Back beside the clock":"Back to its usual place");
+            if(place.HasHome && !place.Locked) AppendMenu(menu,0,(UIntPtr)13,"Back to its usual place");
             AppendMenu(menu,0x800,UIntPtr.Zero,null);
             if(HubLink.HasSettings) AppendMenu(menu,0,(UIntPtr)12,"Settings...");
             else foreach(uint n in new uint[]{1,2,5}) // alone, without the hub's window

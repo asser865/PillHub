@@ -55,6 +55,7 @@ function Build-Widget([string]$source, [string]$target) {
         if ($how.sdk) { $o += "$here\sdk\Pill.cs" }
         # the shared part that places a pill on the bar, for every program that shows one
         if ($how.sdk -or $how.bar) { foreach ($c in Get-ChildItem "$here\shared" -Filter *.cs) { $o += $c.FullName } }
+        foreach ($name in $how.shared) { $o += "$here\shared\$name" } # or only some files of it
         if (-not ($code | Select-String -Pattern 'assembly:\s*AssemblyVersion' -Quiet)) { $o += Get-VersionSource $info.version $info.name $work }
         Invoke-Compiler $o
     } finally { Remove-Item -LiteralPath $work -Recurse -Force }

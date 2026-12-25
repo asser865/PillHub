@@ -14,14 +14,19 @@ static class Shots
     }
     static void Save(Window w, string file)
     {
-        Wait(0.35);
+        Wait(0.4);
         var e = (FrameworkElement)w.Content;
         var r = new RenderTargetBitmap((int)e.ActualWidth, (int)e.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         var v = new DrawingVisual();
-        using (var c = v.RenderOpen()) { c.DrawRectangle(w.Background, null, new Rect(0, 0, e.ActualWidth, e.ActualHeight)); c.DrawRectangle(new VisualBrush(e), null, new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
+        using (var c = v.RenderOpen()) { c.DrawRectangle(w.Background, null, new Rect(0, 0, e.ActualWidth, e.ActualHeight)); c.DrawRectangle(new VisualBrush(e) { Viewbox = new Rect(0, 0, e.ActualWidth, e.ActualHeight), ViewboxUnits = BrushMappingMode.Absolute }, null, new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
         r.Render(v);
         var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(r));
         using (var s = File.Create(file)) p.Save(s);
+    }
+    static void Go(Window w, int place)
+    {
+        var m = w.GetType().GetMethod("Go", All);
+        m.Invoke(w, new[] { Enum.ToObject(m.GetParameters()[0].ParameterType, place) });
     }
     [STAThread] static void Main(string[] a)
     {
@@ -36,7 +41,7 @@ static class Shots
         var list = (ListBox)Get(w, "list");
         for (int i = 0; i < list.Items.Count; i++) { list.SelectedIndex = i; w.Refresh(); Save(w, to + "\\page" + i + ".png"); }
         // an update, a new pill, a copy outside and a fault
-        hub.Offers = new List<Offer> { new Offer { Id = "pulse", Version = new Version(1, 3, 0), Notes = "Shows the temperature too." }, new Offer { Id = "coffee", Name = "Coffee timer", Description = "Counts down while it brews.", Version = new Version(1, 0, 0), IconData = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(root, "widgets", "pulse", "icon.png"))) } };
+        hub.Offers = new List<Offer> { new Offer { Id = "pulse", Version = new Version(1, 9, 0), Notes = "Shows the temperature too." }, new Offer { Id = "coffee", Name = "Coffee timer", Description = "Counts down while it brews.", Version = new Version(1, 0, 0), IconData = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(root, "widgets", "pulse", "icon.png"))) } };
         hub.HubOffer = new Offer { Id = "hub", Version = new Version(1, 1, 0), Notes = "" };
         hub.Find("interlude").Standalone = @"C:\Users\You\Downloads\Interlude\Interlude.exe";
         hub.Find("phonesend").Problem = "Its program file is missing. Your antivirus may have removed it.";
@@ -44,9 +49,18 @@ static class Shots
         w.GetType().GetMethod("AskToMoveIn", All).Invoke(w, new object[] { hub.Find("interlude") });
         Save(w, to + "\\ask.png");
         ((Grid)Get(w, "cover")).Visibility = Visibility.Collapsed;
-        list.SelectedItem = null;
-        w.GetType().GetField("onSettings", All).SetValue(w, true);
-        w.Refresh(); Save(w, to + "\\settings.png");
+        Go(w, 1); Save(w, to + "\\more.png");
+        Go(w, 2); Save(w, to + "\\settings.png");
+        // the other colours, and as small as it gets
+        list.SelectedIndex = 2;
+        Look.Put(w.Resources, !Look.IsDark, Color.FromRgb(0xFF, 0xE6, 0x00));
+        w.Refresh(); Save(w, to + "\\othercolours.png");
+        Look.Put(w.Resources);
+        w.Width = w.MinWidth; w.Height = w.MinHeight;
+        list.SelectedIndex = 1; w.Refresh(); Save(w, to + "\\small.png");
+        // nothing installed, nothing offered
+        hub.Widgets = new List<Widget>(); hub.Offers = new List<Offer>(); hub.HubOffer = null;
+        w.Refresh(); Save(w, to + "\\empty.png");
         w.Close();
         hub.End(false);
     }

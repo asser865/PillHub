@@ -49,6 +49,7 @@ static class Live
     static IntPtr bar, clock, band, list, strip;
     static int width, high = 50, top;
     static volatile int buttons;
+    static int usual; // where the buttons of the open apps end
     static readonly Proc proc = DefWindowProcW;
     static readonly Dictionary<string, Process> running = new Dictionary<string, Process>();
     static readonly string[] titles = { "NetSpeedPill", "NetSpeedPill prayers", "PulsePill", "Test one", "Test two" };
@@ -87,12 +88,59 @@ static class Live
         }
     }
 
-    static void Start(string exe)
+    // ---- the Rusty Files dock: islands at both ends of the lower edge, and nothing in between ----
+
+    // in a program of its own with the dock's name, for pills also look at whose windows they are
+    static void RunDock(int h)
+    {
+        int bottom = top + high;
+        Window("GPUI::Window", IntPtr.Zero, 0, bottom - h, 420, h);
+        Window("GPUI::Window", IntPtr.Zero, width - 420, bottom - h, 420, h);
+        Msg m;
+        while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) DispatchMessageW(ref m);
+    }
+
+    static bool Between()
+    {
+        var all = new List<Box>();
+        foreach (var t in titles) { var b = At(t); if (b.Left < 410 || b.Right > width - 410 || b.Top < top + high - 100) return false; all.Add(b); }
+        for (int i = 0; i < all.Count; i++) for (int j = 0; j < i; j++) if (all[i].Left < all[j].Right && all[j].Left < all[i].Right) return false;
+        return true;
+    }
+
+    static void Dock(float scale)
+    {
+        string exe = Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), "rustyfiles.exe");
+        File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location, exe, true);
+        int h = (int)(64 * scale);
+        Start(exe, "dock " + h);
+        Check(Wait(Between, 8000), "all pills go over to the dock of Rusty Files, between its islands");
+        Thread.Sleep(1500);
+        Console.WriteLine("      " + All());
+        Drag("PulsePill", 700);
+        Check(Between() && Math.Abs(At("PulsePill").Left - 700) < 40, "there one can be dragged too");
+        Lock("PulsePill", true);
+        int home = At("PulsePill").Left;
+        Drag("PulsePill", 900);
+        Check(At("PulsePill").Left == home, "and locked");
+        Drag("Test one", home + 30);
+        Check(At("PulsePill").Left == home && Between(), "another one that is dropped on it goes beside it");
+        IntPtr rightIsland = IntPtr.Zero, one = IntPtr.Zero;
+        while ((one = FindWindowEx(IntPtr.Zero, one, "GPUI::Window", null)) != IntPtr.Zero) { Box b; GetWindowRect(one, out b); if (b.Left > 0) rightIsland = one; }
+        SetWindowPos(rightIsland, IntPtr.Zero, width - 560, top + high - h, 560, h, 0x14);
+        Check(Wait(delegate { foreach (var t in titles) if (At(t).Right > width - 550) return false; return true; }), "they make way when an island grows");
+        Check(At("PulsePill").Left == home, "but not the locked one");
+        Kill(exe);
+        Check(Wait(delegate { return Apart() && At("Test two").Top >= top; }, 8000), "and all return to the taskbar when the dock goes");
+        Lock("PulsePill", false);
+    }
+
+    static void Start(string exe, string args = "")
     {
         var s = new Startup { Desktop = desktop };
         s.Size = Marshal.SizeOf(s);
         Started p;
-        if (!CreateProcess(exe, new StringBuilder("\"" + exe + "\""), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, Path.GetDirectoryName(exe), ref s, out p)) throw new Exception("not started: " + exe + " " + Marshal.GetLastWin32Error());
+        if (!CreateProcess(exe, new StringBuilder("\"" + exe + "\" " + args), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, Path.GetDirectoryName(exe), ref s, out p)) throw new Exception("not started: " + exe + " " + Marshal.GetLastWin32Error());
         running[exe] = Process.GetProcessById(p.Id);
     }
 
@@ -105,7 +153,11 @@ static class Live
         p.WaitForExit(5000);
     }
 
-    static IntPtr Find(string title) { return FindWindowEx(bar, IntPtr.Zero, null, title); }
+    static IntPtr Find(string title)
+    {
+        IntPtr inside = FindWindowEx(bar, IntPtr.Zero, null, title);
+        return inside != IntPtr.Zero ? inside : FindWindowEx(IntPtr.Zero, IntPtr.Zero, null, title);
+    }
     static Box At(string title) { Box b; GetWindowRect(Find(title), out b); return b; }
     static string All()
     {
@@ -198,16 +250,22 @@ static class Live
         SetProcessDPIAware();
         width = GetSystemMetrics(0);
         top = GetSystemMetrics(1) - high;
+        if (args[0] == "dock") { RunDock(int.Parse(args[1])); return 0; }
         desktop = "PillHubTest" + Process.GetCurrentProcess().Id;
         IntPtr desk = CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
         if (desk == IntPtr.Zero || !SetThreadDesktop(desk)) throw new Exception("no hidden desktop");
         var ready = new ManualResetEvent(false);
         new Thread(delegate() { RunBar(desk, ready); }) { IsBackground = true }.Start();
         ready.WaitOne();
-        buttons = 1055;
+        // as many open apps as leave room for five pills, however large Windows shows things
+        float scale;
+        using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96;
+        usual = Math.Min(1055, width - 305 - (int)(505 * scale));
+        Console.WriteLine("      at " + scale * 100 + "%");
+        buttons = usual;
         new Thread(TellButtons) { IsBackground = true }.Start();
         string root = args[0];
-        string net = Path.Combine(root, @"netspeed\NetSpeedPill.exe"), pulse = Path.Combine(root, @"pulse\PulsePill.exe"),
+        string net = Path.Combine(root, @"netspeed\BarTestSpeed.exe"), pulse = Path.Combine(root, @"pulse\BarTestPulse.exe"),
             one = Path.Combine(root, @"test-one\TestOne.exe"), two = Path.Combine(root, @"test-two\TestTwo.exe");
         try
         {
@@ -258,7 +316,7 @@ static class Live
             int first = width;
             foreach (var t in titles) if (At(t).Left > 608) first = Math.Min(first, At(t).Left);
             Check(b.Right <= first, "and the list of apps ends before them");
-            buttons = 1055;
+            buttons = usual;
             foreach (var t in titles) Lock(t, false);
             Check(Same(before), "unlocking moves nothing");
 
@@ -278,6 +336,7 @@ static class Live
             Drag("PulsePill", 900);
             Check(Same(before), "and the locked one is still locked");
             Lock("PulsePill", false);
+            Dock(scale);
 
             Send2("Test two", "PillHub.Look", 0);
             Console.WriteLine("      the slowest answer to a mouse move: " + slowest.ToString("0.0") + " ms");

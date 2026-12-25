@@ -42,7 +42,7 @@ $server = $null
 try {
     # a project of its own, without the other pills
     New-Item -ItemType Directory "$t\project\widgets" | Out-Null
-    foreach ($i in 'hub', 'sdk', 'store', 'build.ps1', 'new-pill.ps1', 'publish.ps1') { Copy-Item "$root\$i" "$t\project" -Recurse }
+    foreach ($i in 'hub', 'shared', 'sdk', 'store', 'build.ps1', 'new-pill.ps1', 'publish.ps1') { Copy-Item "$root\$i" "$t\project" -Recurse }
     [IO.File]::WriteAllText("$t\project\hub\version.json", '{ "version": "1.0.0" }')
     & "$t\project\new-pill.ps1" 'Trial pill' | Out-Null
     $publish = "$t\project\publish.ps1"; $web = "$t\web"
@@ -69,7 +69,7 @@ try {
     Start-Process "$t\app\PillHub.exe" "--catalog http://localhost:$port/catalog.json"
     Wait 'the hub opens without any pill' 10 { Window }
     Press 'Hub settings'; Press 'Check now'
-    Press 'Add Trial pill'
+    Press 'Get more pills, 1 new'; Press 'Add Trial pill'
     Wait 'Add brings the new pill and starts it' 20 { (Mine TrialPill).Count -eq 1 }
     Start-Sleep 1
     Press 'Trial pill'
@@ -80,6 +80,10 @@ try {
     Press 'Show seconds'
     Wait 'a changed setting is saved' 8 { (Test-Path "$t\app\widgets\trial-pill\settings.ini") -and (Get-Content "$t\app\widgets\trial-pill\settings.ini") -contains 'seconds=1' }
     Wait 'and the pill runs with it' 8 { (Mine TrialPill).Count -eq 1 }
+    # what the pill's own menu does for "Settings..."
+    Press 'Hub settings'; Start-Sleep 1
+    Start-Process "$t\app\PillHub.exe" "--catalog http://localhost:$port/catalog.json --show trial-pill"
+    Wait 'Settings in the pill''s menu opens its page here' 8 { @(Find-All 'Show seconds').Count -gt 0 }
 
     # updates
     Add-Content "$t\project\widgets\trial-pill\TrialPill.cs" '// changed'

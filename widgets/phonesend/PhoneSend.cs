@@ -34,7 +34,7 @@ using IDataObject = System.Windows.Forms.IDataObject;
 [assembly: AssemblyTitle("PhoneSend")]
 [assembly: AssemblyProduct("PhoneSend")]
 [assembly: AssemblyDescription("Moves text, images and files between this PC and your phone through your own Telegram bot")]
-[assembly: AssemblyVersion("2.1.2.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 // Without this line the program would use SSL3/TLS 1.0 and could not connect to Telegram.
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: InternalsVisibleTo("PhoneSendTests")]
@@ -1475,6 +1475,8 @@ namespace PhoneSend
         public string PlainHistoryFile { get { return Path.Combine(ReceiveFolder, "Texts from phone.txt"); } } // of version 1.1
         public string ErrorFile { get { return Path.Combine(SettingsFolder, "errors.log"); } }
         public string SettingsFile { get { return Path.Combine(SettingsFolder, "settings.dat"); } }
+        // What the user chose in Pill Hub. The hub writes plain text, so nothing secret is in it.
+        public string HubOptionsFile { get { return InHub && ExeFile != null ? Path.Combine(Path.GetDirectoryName(ExeFile), "options.ini") : null; } }
         public string SendToLink { get { return Path.Combine(SendToFolder, "Phone.lnk"); } }
         public string ReceiveFolder { get { return Path.Combine(DownloadsFolder, "FromPhone"); } }
     }
@@ -5068,6 +5070,7 @@ namespace PhoneSend
         private readonly ToolStripMenuItem startItem = new ToolStripMenuItem("Start with Windows");
         private readonly ToolStripMenuItem pillItem = new ToolStripMenuItem("Show on the taskbar");
         private readonly ToolStripMenuItem lockItem = new ToolStripMenuItem("Lock position");
+        private readonly ToolStripMenuItem resetItem = new ToolStripMenuItem("Back to its usual place");
         private readonly ShortcutWindow window;
         private readonly TextHistory history;
         private MainWindow mainWindow; // null until it is opened for the first time
@@ -5083,6 +5086,22 @@ namespace PhoneSend
         private volatile string connection = "Connecting...";
         private volatile bool sending;
 
+        private readonly bool hasShortcut, hasNotices;
+
+        // One line of the hub's options, such as "notices=0".
+        private bool HubOption(string name, bool usual)
+        {
+            string file = environment.HubOptionsFile;
+            if (file == null || !File.Exists(file)) return usual;
+            try
+            {
+                foreach (string line in File.ReadAllLines(file))
+                    if (line.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase)) return line.Substring(name.Length + 1).Trim() != "0";
+            }
+            catch (IOException e) { ErrorLog.Write(e); }
+            return usual;
+        }
+
         // True when Telegram no longer accepts the token.
         public bool NeedsSetup { get; private set; }
 
@@ -5090,12 +5109,20 @@ namespace PhoneSend
         {
             this.environment = environment;
             this.settings = settings;
+            hasShortcut = HubOption("shortcut", true);
+            hasNotices = HubOption("notices", true);
 
             ToolStripItem open = menu.Items.Add("Open PhoneSend", null, delegate { ShowWindow(); });
-            menu.Items.Add("Send clipboard now (Ctrl+Alt+C)", null, delegate { SendClipboard(); });
+            menu.Items.Add(hasShortcut ? "Send clipboard now (Ctrl+Alt+C)" : "Send clipboard now", null, delegate { SendClipboard(); });
             menu.Items.Add("Open FromPhone folder", null, delegate { OpenFolder(); });
-            if (environment.HasPill) menu.Items.AddRange(new ToolStripItem[] { pillItem, lockItem });
-            if (!environment.InHub) menu.Items.Add(startItem);
+            menu.Items.Add(new ToolStripSeparator());
+            if (environment.HasPill) menu.Items.AddRange(new ToolStripItem[] { lockItem, resetItem });
+            if (HubLink.HasSettings) menu.Items.Add("Settings...", null, delegate { HubLink.OpenSettings("phonesend"); });
+            if (!environment.InHub) // else Pill Hub has these
+            {
+                if (environment.HasPill) menu.Items.Add(pillItem);
+                menu.Items.Add(startItem);
+            }
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Remove from this PC...", null, delegate { Remove(); });
             menu.Items.Add("Exit", null, delegate { Exit(); });
@@ -5104,8 +5131,10 @@ namespace PhoneSend
                 pillItem.Checked = pill != null;
                 lockItem.Available = pill != null && pill.CanMove;
                 lockItem.Checked = IsPillLocked;
+                resetItem.Available = pill != null && pill.CanReset && !IsPillLocked;
                 Try(delegate { startItem.Checked = WindowsEntries.StartsWithWindows(environment); });
             };
+            resetItem.Click += delegate { if (pill != null) pill.ResetPlace(); };
             pillItem.Click += delegate { SwitchPill(pill == null); };
             lockItem.Click += delegate
             {
@@ -5144,10 +5173,10 @@ namespace PhoneSend
         public void Start()
         {
             ErrorLog.Written += OnUnexpected;
-            if (environment.HasPill && settings.GetOption(PillOption, 1) != 0) StartPill();
+            if (environment.HasPill && HubOption("pill", settings.GetOption(PillOption, 1) != 0)) StartPill();
             string problem = history.Load(environment.PlainHistoryFile);
             if (problem != null) Notify(new Report("Saved texts", problem, true));
-            if (!window.RegisterShortcut())
+            if (hasShortcut && !window.RegisterShortcut())
                 Notify(new Report("Ctrl+Alt+C is not available",
                     "Another program uses it. Right-click the PhoneSend icon and choose \"Send clipboard now\".", true));
             SystemEvents.PowerModeChanged += OnPowerChanged;
@@ -5468,6 +5497,7 @@ namespace PhoneSend
             if (report.IsProblem) lastProblem = report;
             else if (report.News == null) lastProblem = null; // sending works again
             if (report.News != null && pill != null) pill.ShowNews(report.News);
+            if (!hasNotices && !report.IsProblem) return; // problems are always told
             icon.ShowBalloonTip(5000, Shorten(report.Title, LongestTitle), Shorten(report.Text, LongestText),
                 report.IsProblem ? ToolTipIcon.Warning : ToolTipIcon.Info);
         }

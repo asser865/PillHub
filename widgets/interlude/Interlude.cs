@@ -20,8 +20,8 @@ using Windows.Media.Control;
 [assembly: AssemblyTitle("Interlude")]
 [assembly: AssemblyDescription("Pauses or lowers your music while other apps play sound.")]
 [assembly: AssemblyProduct("Interlude")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace Interlude
 {
@@ -1789,6 +1789,12 @@ namespace Interlude
             var quit = new MenuItem("Quit");
             quit.Click += delegate { Exit(); };
             menu.MenuItems.AddRange(new[] { open, miEnabled, new MenuItem("-"), quit });
+            if (HubLink.HasSettings) // the lasting settings are in Pill Hub
+            {
+                var more = new MenuItem("Settings...");
+                more.Click += delegate { HubLink.OpenSettings("interlude"); };
+                menu.MenuItems.Add(3, more);
+            }
             menu.Popup += delegate { ReloadIfEdited(); miEnabled.Checked = settings.Enabled; };
             menu.Collapse += delegate { Native.TrimMemory(); };
             tray.ContextMenu = menu;

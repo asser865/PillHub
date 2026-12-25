@@ -2,7 +2,7 @@
 $root = Split-Path $PSScriptRoot
 & "$root\build.ps1"
 $log = (New-Item -ItemType Directory (Join-Path $env:TEMP ('PillHubAll-' + [guid]::NewGuid().ToString('N')))).FullName
-$runs = foreach ($t in 'test', 'live', 'release', 'phonesend\test') {
+$runs = foreach ($t in 'test', 'live', 'release', 'phonesend\test', 'bar\test') {
     $out = Join-Path $log ($t.Replace('\', '-') + '.txt')
     $p = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\$t.ps1`"" -NoNewWindow -PassThru -RedirectStandardOutput $out
     $null = $p.Handle # or its exit code is lost

@@ -1,4 +1,7 @@
 {
+  "shared": [
+    "HubLink.cs"
+  ],
   "platform": "anycpu32bitpreferred",
   "win32icon": "interlude.ico",
   "references": [

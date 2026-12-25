@@ -8,15 +8,21 @@ function Build([string[]]$o) { $out = & "$fw\csc.exe" /nologo /codepage:65001 /n
 $code = 0
 try {
     Build "/out:$work\Tests.exe", "$root\shared\BarArrange.cs", "$PSScriptRoot\Tests.cs"
+    Build "/out:$work\Readable.exe", "$root\shared\BarLook.cs", "$PSScriptRoot\Readable.cs"
     Build "/out:$work\Live.exe", "$PSScriptRoot\Live.cs"
     New-Item -ItemType Directory "$work\pills" | Out-Null
     foreach ($id in 'netspeed', 'pulse') { Copy-Item "$root\dist\PillHub\widgets\$id" "$work\pills\$id" -Recurse }
+    # under other names, so that a hub that is tested at the same time does not take them for copies of the user
+    Rename-Item "$work\pills\netspeed\NetSpeedPill.exe" 'BarTestSpeed.exe'
+    if (Test-Path "$work\pills\netspeed\NetSpeedPill.exe.config") { Rename-Item "$work\pills\netspeed\NetSpeedPill.exe.config" 'BarTestSpeed.exe.config' }
+    Rename-Item "$work\pills\pulse\PulsePill.exe" 'BarTestPulse.exe'
     foreach ($name in 'one', 'two') { # two pills made with the kit
         $folder = (New-Item -ItemType Directory "$work\pills\test-$name").FullName
         [IO.File]::WriteAllText("$folder\pill.cs", [IO.File]::ReadAllText("$root\sdk\template\Pill.cs.txt").Replace('__NAME__', "Test $name"))
         Build (@('/target:winexe', "/out:$folder\Test$name.exe", "/win32manifest:$root\sdk\template\app.manifest", "/r:$fw\System.Core.dll", "/r:$fw\Accessibility.dll", "$folder\pill.cs", "$root\sdk\Pill.cs") + (Get-ChildItem "$root\shared" -Filter *.cs).FullName)
     }
     & "$work\Tests.exe"; if ($LASTEXITCODE -ne 0) { $code = 1 }
+    & "$work\Readable.exe"; if ($LASTEXITCODE -ne 0) { $code = 1 }
     $out = & "$work\Live.exe" "$work\pills"
     $out
     if (-not ($out -match '^Moving pills: \d+ checks passed')) { $code = 1 } # it ends itself, so its exit code says nothing

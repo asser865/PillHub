@@ -93,6 +93,7 @@ class Option
 class Setting
 {
     public string Key, Label, Help, Kind, File, Style, Default, Unit, Part;
+    public string Group; // settings with the same one stand together under it
     public int Min, Max, Step;
     public List<Option> Options = new List<Option>();
     public List<string> Clears = new List<string>(); // other keys to forget when this one changes
@@ -103,6 +104,8 @@ class Part
 {
     public string Id, Name, Description, Preview, Icon;
     public string Flag; // a file in the widget's folder that hides this one
+    public string Window; // the title of its window on the taskbar, when the program shows several
+    public List<string> Quick = new List<string>(); // what its right-click menu has, so that nobody looks for it here
 }
 
 class Manifest
@@ -192,10 +195,12 @@ class Manifest
                 Description = Js.Text(p, "description", m.Description),
                 Preview = Inside(Js.Text(p, "preview"), "preview"),
                 Icon = Inside(Js.Text(p, "icon"), "icon"),
-                Flag = Inside(Js.Text(p, "hiddenBy"), "hiddenBy")
+                Flag = Inside(Js.Text(p, "hiddenBy"), "hiddenBy"),
+                Window = Js.Text(p, "window"),
+                Quick = Js.Texts(p, "quick")
             });
         if (m.Parts.Count == 0)
-            m.Parts.Add(new Part { Id = "", Name = m.Name, Description = m.Description, Preview = Inside(Js.Text(d, "preview"), "preview") });
+            m.Parts.Add(new Part { Id = "", Name = m.Name, Description = m.Description, Preview = Inside(Js.Text(d, "preview"), "preview"), Quick = Js.Texts(d, "quick") });
         if (m.Parts.Count > 1)
             foreach (var p in m.Parts)
                 if (p.Flag == null) throw new HubException("widget.json: each of several pills needs \"hiddenBy\".");
@@ -213,6 +218,7 @@ class Manifest
                 Default = Js.Text(s, "default", ""),
                 Unit = Js.Text(s, "unit", ""),
                 Part = Js.Text(s, "pill"),
+                Group = Js.Text(s, "group", ""),
                 Min = Js.Number(s, "min", 0),
                 Max = Js.Number(s, "max", 100),
                 Step = Math.Max(1, Js.Number(s, "step", 1)),
@@ -314,6 +320,7 @@ class Config
     public readonly HashSet<string> Enabled = new HashSet<string>();
     public bool AutoUpdate;
     public bool Welcomed;
+    public int Width, Height; // of the window, as the user left it
     public string Told = ""; // the updates a notice was already shown for
 
     public Config(string file) { this.file = file; }
@@ -328,6 +335,8 @@ class Config
             AutoUpdate = Js.Flag(d, "autoUpdate", false);
             Welcomed = Js.Flag(d, "welcomed", false);
             Told = Js.Text(d, "told", "");
+            Width = Js.Number(d, "width", 0);
+            Height = Js.Number(d, "height", 0);
         }
         catch (HubException e) { Log.Write(e); }
     }
@@ -339,6 +348,7 @@ class Config
         d["autoUpdate"] = AutoUpdate;
         d["welcomed"] = Welcomed;
         d["told"] = Told;
+        if (Width > 0) { d["width"] = Width; d["height"] = Height; }
         try { SettingsFile.Replace(file, new[] { Js.Write(d) }); }
         catch (IOException e) { Log.Write(e); }
         catch (UnauthorizedAccessException e) { Log.Write(e); }
