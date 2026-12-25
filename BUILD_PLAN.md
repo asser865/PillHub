@@ -30,13 +30,12 @@ People open it for less than a minute and get one answer: **which pills do I hav
 | The look on the Rusty Files dock stays | Compared point by point with `design\dock` |
 | Pills work on a see-through taskbar | Text colour is read from the bar, and a soft shade lies under it |
 | Very light | The limits in part 7 |
-| One project folder and one repository | Source and downloads are in the same place |
+| One project folder and one public repository | Source and downloads are in the same place |
 
 ## 3. What you still need to decide
 
 | # | Question | My recommendation | Needed at step |
 | --- | --- | --- | --- |
-| D1 | Make the repository public and publish? | Yes, or nobody else can install it or get updates | 9 |
 | D2 | A licence | MIT if others may use the source. Without one, all rights stay with you | 9 |
 | D3 | Sign the programs? | Later. A certificate costs money each year, but Windows then stops warning | After release |
 
@@ -190,7 +189,7 @@ The table is in [CLAUDE.md](CLAUDE.md#6-the-sequence). For version 1.1.0:
 
 | Needed | State |
 | --- | --- |
-| Public repository | Waits for the user's yes |
+| Public repository | Done on 26 December 2026 |
 | Licence | D2 |
 | Signature | None. The README explains the warning |
 | Not looking like someone else's app | Own name and icon. Spotify, Telegram and Rusty Files are only named |
@@ -211,7 +210,7 @@ The table is in [CLAUDE.md](CLAUDE.md#6-the-sequence). For version 1.1.0:
 | When | What |
 | --- | --- |
 | Now | Look at the new window and say if you agree |
-| Now | Decide D1 and D2 |
+| Now | Decide D2, the licence |
 | Next days | Use it on your taskbar and dock for a day or two |
 
 ## 18. Where each of your requests went

@@ -4,12 +4,12 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 
 ## Now
 
-- **Current step:** 9, publish.
-- **Last finished:** 8. The source is on GitHub in a private repository.
-- **Next action:** make the repository public and run `.\publish.ps1`, when the user says so.
-- **Waiting for the user:** D1 and D2 in [BUILD_PLAN.md](BUILD_PLAN.md#3-what-you-still-need-to-decide), agreement with the new window, and a day or two of use.
+- **Current step:** none. Version 1.1.0 is published.
+- **Last finished:** 9. The repository is public, and the downloads are in its release `store`.
+- **Next action:** the open boxes below, after the user has moved the other pills in.
+- **Waiting for the user:** D2, the licence, in [BUILD_PLAN.md](BUILD_PLAN.md#3-what-you-still-need-to-decide), agreement with the new window, and a day or two of use.
 - **What was checked, and where:** see the boxes below.
-- **Last updated:** 25 December 2026
+- **Last updated:** 26 December 2026
 
 | # | Step | Status |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 | 6 | Measure | Done |
 | 7 | Real taskbar | Done for PulsePill and a trial pill. The others wait until they are moved in |
 | 8 | Version and changelog | Done |
-| 9 | Publish | Waits for the user |
+| 9 | Publish | Done |
 
 **Steps of the template that were left out,** and why:
 
@@ -41,7 +41,7 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 | Hub 1.1.0: window, tray icon, updates | Done |
 | Interlude 1.2.0, NetSpeedPill 1.2.0, PhoneSend 2.2.0, PulsePill 1.3.0 | Done |
 | Shared engine for places, and the kit for new pills | Done |
-| Online list and downloads | Built and tested on this PC. Nothing is published |
+| Online list and downloads | Published on 26 December 2026 |
 
 ## Requirements
 
@@ -86,7 +86,8 @@ Check: `tests\bar\test.ps1`, on a pretend taskbar and a pretend dock on a hidden
 ### Updates
 
 - [x] A new pill, an update of a pill, and an update of the hub, from a server on this PC. Check: `tests\release.ps1`
-- [ ] The same from GitHub
+- [x] From GitHub, not signed in: every download has the right sum, an older PulsePill was updated, and a missing one was added
+- [ ] An update of the hub itself from GitHub. There is no second version yet
 
 ### Limits that must always hold
 
@@ -106,6 +107,7 @@ Check: `tests\bar\test.ps1`, on a pretend taskbar and a pretend dock on a hidden
 | 25 Dec 2026 | The window shows the user's own taskbar and takes its colours from Windows | It fits every desktop, and shows the answer first |
 | 25 Dec 2026 | The hub starts itself afresh when its window closes | Gives back about 50 MB |
 | 25 Dec 2026 | One repository for source and downloads | "i need 1 github repo for the hub" |
+| 26 Dec 2026 | The repository is public and 1.1.0 is published | The user's yes: "Publish it" |
 | 25 Dec 2026 | The dock look is frozen as pictures in `design\dock` | "make sure u dont delete the design for the widgets for the rusty files dock" |
 
 ## Problems found, not fixed

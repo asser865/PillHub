@@ -1,6 +1,6 @@
 # Changelog
 
-## Pill Hub 1.1.0 (25 December 2026)
+## Pill Hub 1.1.0 (26 December 2026)
 
 **The hub**
 - A new window. Along the top is your own taskbar with your pills in their real order; choose one there or in the list.
