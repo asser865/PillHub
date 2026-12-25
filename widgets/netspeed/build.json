@@ -1,0 +1,20 @@
+{
+  "platform": "anycpu",
+  "references": [
+    "WPF/PresentationFramework.dll",
+    "WPF/PresentationCore.dll",
+    "WPF/WindowsBase.dll",
+    "System.Xaml.dll",
+    "System.Drawing.dll",
+    "Accessibility.dll",
+    "System.Xml.dll",
+    "System.Runtime.dll"
+  ],
+  "winmd": [
+    "Windows.Foundation.winmd",
+    "Windows.Networking.winmd"
+  ],
+  "include": [
+    "NetSpeedPill.exe.config"
+  ]
+}

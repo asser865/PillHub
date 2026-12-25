@@ -1,0 +1,13 @@
+{
+  "win32icon": "app.ico",
+  "resources": [
+    "app.ico,PhoneSend.ico"
+  ],
+  "references": [
+    "System.Core.dll",
+    "System.Drawing.dll",
+    "System.Windows.Forms.dll",
+    "System.Security.dll",
+    "System.Web.Extensions.dll"
+  ]
+}

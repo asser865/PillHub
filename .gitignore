@@ -1,0 +1,37 @@
+# made by the build
+/dist/
+/try/
+
+# what a running hub or pill writes; it can hold personal data
+hub.json
+log.txt
+error.txt
+errors.log
+*.tmp
+usage.csv
+position.txt
+prayer-position.txt
+prayer.txt
+limit.txt
+no-prayers.txt
+no-speed.txt
+settings.ini
+settings.dat
+history.dat
+
+# never in the repository
+.env
+.env.*
+*.key
+*.pfx
+*.token
+
+# the PC's and the editors' own
+Thumbs.db
+desktop.ini
+.vs/
+.idea/
+.vscode/
+*.user
+/.claude/settings.local.json
+/scratch/

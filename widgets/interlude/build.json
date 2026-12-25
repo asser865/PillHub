@@ -1,0 +1,16 @@
+{
+  "platform": "anycpu32bitpreferred",
+  "win32icon": "interlude.ico",
+  "references": [
+    "System.Core.dll",
+    "System.Drawing.dll",
+    "System.Windows.Forms.dll",
+    "System.Runtime.dll",
+    "System.Runtime.WindowsRuntime.dll",
+    "System.Runtime.InteropServices.WindowsRuntime.dll"
+  ],
+  "winmd": [
+    "Windows.Foundation.winmd",
+    "Windows.Media.winmd"
+  ]
+}

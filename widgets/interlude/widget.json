@@ -1,0 +1,116 @@
+{
+  "id": "interlude",
+  "name": "Interlude",
+  "version": "1.1.0",
+  "author": "asser865",
+  "minWindows": 17763,
+  "description": "Pauses Spotify or lowers it while another app plays sound, and brings it back after. It sits beside the clock as an icon.",
+  "exe": "Interlude.exe",
+  "quitArgs": "--quit",
+  "icon": "icon.png",
+  "open": {
+    "label": "Open panel",
+    "args": ""
+  },
+  "settings": [
+    {
+      "key": "Mode",
+      "label": "When another app plays sound",
+      "type": "choice",
+      "default": "Pause",
+      "options": [
+        { "value": "Pause", "label": "Pause" },
+        { "value": "Duck", "label": "Lower volume" },
+        { "value": "Smart", "label": "Smart" }
+      ],
+      "help": "Smart lowers the music first and pauses it if the sound goes on.",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "StartDelayMs",
+      "label": "React after",
+      "type": "choice",
+      "default": "1000",
+      "options": [
+        { "value": "0", "label": "Now" },
+        { "value": "500", "label": "0.5 s" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "2000", "label": "2 s" },
+        { "value": "3000", "label": "3 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "FadeOutMs",
+      "label": "Fade out",
+      "type": "choice",
+      "default": "1000",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "500", "label": "0.5 s" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "2000", "label": "2 s" },
+        { "value": "3000", "label": "3 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "DuckPercent",
+      "label": "Lower to",
+      "type": "choice",
+      "default": "20",
+      "options": [
+        { "value": "0", "label": "Mute" },
+        { "value": "10", "label": "10%" },
+        { "value": "20", "label": "20%" },
+        { "value": "30", "label": "30%" },
+        { "value": "50", "label": "50%" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "ResumeDelayMs",
+      "label": "Bring back after",
+      "type": "choice",
+      "default": "3000",
+      "options": [
+        { "value": "500", "label": "Now" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "3000", "label": "3 s" },
+        { "value": "5000", "label": "5 s" },
+        { "value": "10000", "label": "10 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "FadeInMs",
+      "label": "Fade in",
+      "type": "choice",
+      "default": "2000",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "500", "label": "0.5 s" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "2000", "label": "2 s" },
+        { "value": "3000", "label": "3 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "IgnoreApps",
+      "label": "Never pause for",
+      "help": "App names, separated by commas, such as discord, steam.",
+      "type": "text",
+      "default": "",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "MusicApps",
+      "label": "Music apps to control",
+      "help": "Separated by commas, such as spotify, musicbee.",
+      "type": "text",
+      "default": "spotify",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+// __NAME__, a pill for Pill Hub. The window, dragging, menu and settings come from sdk\Pill.cs.
+// Try it with:  .\try-pill.ps1 __ID__
+using System;
+using System.Drawing;
+
+class MyPill : Pill
+{
+    [STAThread]
+    static int Main(string[] args) { return Run(new MyPill(), args); }
+
+    public override string Name { get { return "__NAME__"; } }
+
+    // The settings in widget.json. Pill Hub shows them and starts the pill again after a change.
+    readonly bool seconds;
+    readonly Color accent;
+
+    DateTime now;
+
+    public MyPill()
+    {
+        seconds = Settings.On("seconds", false);
+        accent = Settings.Color("color", Color.FromArgb(51, 140, 237));
+    }
+
+    // called every second (override Every to change that)
+    public override void Tick() { now = DateTime.Now; }
+
+    string Clock { get { return now.ToString(seconds ? "HH:mm:ss" : "HH:mm"); } }
+
+    public override float Width { get { return seconds ? 112 : 94; } }
+
+    // Positions are from the top left. c.Ink and c.Soft are readable on a dark and on a light taskbar.
+    public override void Draw(Canvas c)
+    {
+        float middle = c.Height / 2;
+        c.Ring(22, middle, 11, 2.5f, 1, Color.FromArgb(50, c.Ink));
+        c.Ring(22, middle, 11, 2.5f, (float)(now.TimeOfDay.TotalDays), accent); // how much of the day is over
+        c.Text(Clock, 42, middle, 15, c.Ink, true);
+    }
+
+    // A click opens this panel. Delete both to have none, or override Click to do something else.
+    public override SizeF PanelSize { get { return new SizeF(220, 96); } }
+
+    public override void DrawPanel(Canvas c)
+    {
+        c.Text(now.ToString("dddd"), 20, 34, 20, c.Ink, true);
+        c.Text(now.ToString("d MMMM yyyy"), 20, 62, 14, c.Soft);
+    }
+
+    // Extra lines in the right-click menu:
+    // public override void Menu(PillMenu m) { m.Item("Say hello", delegate { }); }
+}

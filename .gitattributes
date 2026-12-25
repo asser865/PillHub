@@ -1,0 +1,7 @@
+* text=auto eol=crlf
+*.md text eol=lf
+*.json text eol=lf
+*.png binary
+*.ico binary
+*.pill binary
+*.zip binary

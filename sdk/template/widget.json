@@ -1,0 +1,24 @@
+{
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "1.0.0",
+  "description": "Say in a sentence what this pill shows.",
+  "exe": "__EXE__.exe",
+  "icon": "icon.png",
+  "preview": "preview.png",
+  "data": ["settings.ini", "error.txt"],
+  "settings": [
+    { "key": "seconds", "label": "Show seconds", "type": "toggle", "default": "0" },
+    {
+      "key": "color", "label": "Ring colour", "type": "color", "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "#FFFFFF", "label": "White" },
+        { "value": "#4ADE80", "label": "Green" },
+        { "value": "#FACC15", "label": "Yellow" },
+        { "value": "#FB923C", "label": "Orange" },
+        { "value": "#F472B6", "label": "Pink" }
+      ]
+    }
+  ]
+}

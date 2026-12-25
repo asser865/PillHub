@@ -1,0 +1,17 @@
+{
+  "id": "phonesend",
+  "name": "PhoneSend",
+  "version": "2.1.2",
+  "author": "asser865",
+  "description": "Send text, photos and files between this PC and your phone through your own Telegram bot.",
+  "exe": "PhoneSend.exe",
+  "args": "--background",
+  "icon": "icon.png",
+  "preview": "preview.png",
+  "open": {
+    "label": "Open PhoneSend",
+    "args": ""
+  },
+  "settings": [],
+  "hint": "The first time, PhoneSend opens its setup and helps you connect your bot. Its settings are encrypted, so you change them in PhoneSend itself: right-click its pill."
+}

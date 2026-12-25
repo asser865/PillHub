@@ -1,0 +1,444 @@
+// New pills and updates: the catalog on the internet, packages (.pill, a ZIP), and the hub's own update.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+
+// one line of the catalog
+class Offer
+{
+    public string Id, Name, Description, Url, Sha256, Notes, IconData;
+    public Version Version, MinHub;
+    public long Size;
+
+    public static Offer Read(Dictionary<string, object> d, Uri catalog)
+    {
+        var o = new Offer
+        {
+            Id = Js.Text(d, "id", "hub"),
+            Name = Js.Text(d, "name", ""),
+            Description = Js.Text(d, "description", ""),
+            Sha256 = Js.Text(d, "sha256", ""),
+            Notes = Js.Text(d, "notes", ""),
+            IconData = Js.Text(d, "icon"),
+            Version = Manifest.ReadVersion(Js.Text(d, "version")),
+            MinHub = Manifest.ReadVersion(Js.Text(d, "minHub"))
+        };
+        long.TryParse(Js.Text(d, "size", "0"), out o.Size);
+        Uri full;
+        if (o.Version == null || o.Sha256.Length != 64 || !Uri.TryCreate(catalog, Js.Text(d, "url", ""), out full) || !Hub.IsSafe(full)) return null;
+        o.Url = full.AbsoluteUri;
+        return o;
+    }
+}
+
+partial class Hub
+{
+    const long LargestPackage = 200L * 1024 * 1024;
+
+    public static readonly Version Version = Manifest.ReadVersion(System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString());
+
+    public string CatalogUrl;
+    public volatile List<Offer> Offers = new List<Offer>();
+    public volatile Offer HubOffer;
+    public volatile string CheckProblem;
+    public volatile bool Checking;
+    public DateTime Checked;
+    public volatile string HubProblem;
+    public event Action<string, string> Notice; // a title and a text, for the tray
+    public event Action Replaced;               // the hub's program file is new: start it again
+
+    // The internet only through an encrypted connection. A server on this PC is fine, for trying things out.
+    public static bool IsSafe(Uri u) { return u.Scheme == "https" || (u.Scheme == "http" && u.IsLoopback); }
+
+    static byte[] Download(string url, long most, Action<int> progress)
+    {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        var request = (HttpWebRequest)WebRequest.Create(url);
+        request.UserAgent = "PillHub";
+        request.Timeout = 20000;
+        request.ReadWriteTimeout = 20000;
+        request.AutomaticDecompression = DecompressionMethods.GZip;
+        request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+        using (var response = (HttpWebResponse)request.GetResponse())
+        {
+            if (!IsSafe(response.ResponseUri)) throw new HubException("The download was sent to an unsafe address.");
+            using (var from = response.GetResponseStream())
+            using (var to = new MemoryStream())
+            {
+                var part = new byte[81920];
+                int n, told = -1;
+                while ((n = from.Read(part, 0, part.Length)) > 0)
+                {
+                    to.Write(part, 0, n);
+                    if (to.Length > most) throw new HubException("The download is larger than expected.");
+                    int now = response.ContentLength > 0 ? (int)(to.Length * 100 / response.ContentLength) : 0;
+                    if (progress != null && now != told) progress(told = now);
+                }
+                return to.ToArray();
+            }
+        }
+    }
+
+    // ---- the catalog ----
+
+    string CachedCatalog { get { return Path.Combine(CacheFolder, "catalog.json"); } }
+
+    void LoadCachedCatalog()
+    {
+        try { if (File.Exists(CachedCatalog)) Take(File.ReadAllText(CachedCatalog, Encoding.UTF8)); }
+        catch (HubException e) { Log.Write(e.Message); }
+        catch (IOException e) { Log.Write(e); }
+    }
+
+    void Take(string json)
+    {
+        var d = Js.Parse(json);
+        var found = new List<Offer>();
+        var from = new Uri(CatalogUrl);
+        foreach (var item in Js.Children(d, "widgets"))
+        {
+            var o = Offer.Read(item, from);
+            if (o != null) found.Add(o);
+        }
+        var hub = Js.Child(d, "hub");
+        HubOffer = hub == null ? null : Offer.Read(hub, from);
+        Offers = found;
+    }
+
+    public void CheckNow() { Do(delegate { Check(true); }); }
+
+    void Check(bool asked)
+    {
+        Checking = true;
+        Tell();
+        try
+        {
+            string json = Encoding.UTF8.GetString(Download(CatalogUrl, 32 * 1024 * 1024, null)).TrimStart('\uFEFF');
+            Take(json);
+            Directory.CreateDirectory(CacheFolder);
+            File.WriteAllText(CachedCatalog, json, new UTF8Encoding(false));
+            Checked = DateTime.Now;
+            CheckProblem = null;
+        }
+        catch (WebException e)
+        {
+            var answer = e.Response as HttpWebResponse;
+            CheckProblem = answer != null && answer.StatusCode == HttpStatusCode.NotFound
+                ? "There is no update page yet." : "Could not reach the update page. Check your internet connection.";
+            if (asked) Log.Write(e.Message);
+        }
+        catch (HubException e) { CheckProblem = "The update page could not be read."; Log.Write(e.Message); }
+        catch (IOException e) { CheckProblem = "Could not reach the update page. Check your internet connection."; Log.Write(e.Message); }
+        finally { Checking = false; }
+        Tell();
+        if (CheckProblem != null) return;
+
+        var ready = Updates();
+        if (Config.AutoUpdate) { foreach (var w in ready) UpdateNow(w); return; }
+        var names = ready.ConvertAll(delegate(Widget w) { return w.M.Name; });
+        if (HubUpdate != null) names.Add("Pill Hub");
+        if (names.Count == 0 || asked) return;
+        // once for each set of updates, not every day again
+        string told = string.Join(",", ready.ConvertAll(delegate(Widget w) { return w.M.Id + UpdateFor(w).Version; })) + (HubUpdate == null ? "" : ",hub" + HubUpdate.Version);
+        if (told == Config.Told) return;
+        Config.Told = told;
+        Config.Save();
+        var n = Notice;
+        if (n != null) n(names.Count == 1 ? "An update is ready" : names.Count + " updates are ready", string.Join(", ", names) + ". Click to install.");
+    }
+
+    bool Fits(Offer o) { return o.MinHub == null || o.MinHub <= Version; }
+
+    public Offer UpdateFor(Widget w)
+    {
+        return Offers.Find(delegate(Offer o) { return o.Id == w.M.Id && o.Version > w.M.Version && Fits(o); });
+    }
+
+    public List<Widget> Updates() { return Widgets.FindAll(delegate(Widget w) { return UpdateFor(w) != null; }); }
+
+    public List<Offer> NewPills() { return Offers.FindAll(delegate(Offer o) { return Find(o.Id) == null && Fits(o); }); }
+
+    public Offer HubUpdate { get { var o = HubOffer; return o != null && o.Version > Version ? o : null; } }
+
+    // ---- installing ----
+
+    byte[] Fetch(Offer o, Action<int> progress)
+    {
+        byte[] data;
+        try { data = Download(o.Url, LargestPackage, progress); }
+        catch (WebException e) { Log.Write(e.Message); throw new HubException("The download failed. Check your internet connection and try again."); }
+        catch (IOException e) { Log.Write(e.Message); throw new HubException("The download was interrupted. Try again."); }
+        using (var sha = SHA256.Create())
+            if (!string.Equals(BitConverter.ToString(sha.ComputeHash(data)).Replace("-", ""), o.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new HubException("The download is damaged, so nothing was changed. Try again later.");
+        return data;
+    }
+
+    public void Update(Widget w) { Do(delegate { UpdateNow(w); }); }
+
+    public void UpdateAll() { Do(delegate { foreach (var w in Updates()) UpdateNow(w); }); }
+
+    void UpdateNow(Widget w)
+    {
+        var offer = UpdateFor(w);
+        if (offer == null) return;
+        w.Problem = null;
+        Guard(w, "Updating", delegate { Install(Fetch(offer, delegate(int p) { w.Busy = "Updating, " + p + "%"; Tell(); }), offer.Id); });
+    }
+
+    public volatile string Adding; // the id of the pill that is being added
+
+    public void Add(Offer o, Action<string> failed)
+    {
+        Do(delegate
+        {
+            Adding = o.Id;
+            Tell();
+            try { Install(Fetch(o, null), o.Id); }
+            catch (Exception e) { Log.Write(e); failed(Words(e)); }
+            finally { Adding = null; }
+            Tell();
+        });
+    }
+
+    public void AddFile(string file, Action<string> failed, Action<Widget> added)
+    {
+        Do(delegate
+        {
+            try
+            {
+                if (new FileInfo(file).Length > LargestPackage) throw new HubException("The file is too large to be a pill.");
+                added(Install(File.ReadAllBytes(file), null));
+            }
+            catch (Exception e) { Log.Write(e); failed(Words(e)); }
+            Tell();
+        });
+    }
+
+    static string Words(Exception e)
+    {
+        if (e is HubException) return e.Message;
+        if (e is InvalidDataException) return "This file is not a pill package.";
+        if (e is UnauthorizedAccessException) return "Windows or your antivirus refused a change: " + e.Message;
+        return "It could not be added: " + e.Message;
+    }
+
+    // what is in a package, before anything is installed
+    public static Manifest Look(byte[] package)
+    {
+        using (var zip = OpenZip(package)) return LookInside(zip);
+    }
+
+    static ZipArchive OpenZip(byte[] package)
+    {
+        try { return new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read); }
+        catch (InvalidDataException) { throw new HubException("This file is not a pill package."); }
+    }
+
+    static Manifest LookInside(ZipArchive zip)
+    {
+        var info = zip.GetEntry("widget.json");
+        if (info == null || info.Length > 4 * 1024 * 1024) throw new HubException("This file is not a pill package: widget.json is missing.");
+        Manifest m;
+        using (var reader = new StreamReader(info.Open(), Encoding.UTF8)) m = Manifest.Parse(reader.ReadToEnd());
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long size = 0;
+        foreach (var entry in zip.Entries)
+        {
+            string name = entry.FullName.Replace('/', '\\');
+            if (name.EndsWith("\\")) continue;
+            if (!Manifest.IsInside(name) || !files.Add(name)) throw new HubException("The package contains a file with an unsafe name.");
+            if (m.Data.Contains(name)) throw new HubException("The package contains the user's own file " + name + ".");
+            size += entry.Length;
+        }
+        if (files.Count > 2000 || size > LargestPackage) throw new HubException("The package is too large.");
+        if (!files.Contains(m.Exe)) throw new HubException("The package does not contain " + m.Exe + ".");
+        m.Files = new List<string>(files);
+        return m;
+    }
+
+    // Puts a package in place. Only the program's files are exchanged: the user's settings and history lie beside them
+    // and are never touched. When the new version does not run, the old one comes back.
+    Widget Install(byte[] package, string expected)
+    {
+        Manifest m;
+        string staged = Path.Combine(CacheFolder, "new"), backup = Path.Combine(CacheFolder, "old");
+        DeleteFolder(staged);
+        DeleteFolder(backup);
+        using (var zip = OpenZip(package))
+        {
+            m = LookInside(zip);
+            if (expected != null && m.Id != expected) throw new HubException("The package is not the pill it should be.");
+            if (m.MinHub != null && m.MinHub > Version) throw new HubException(m.Name + " needs a newer Pill Hub. Update Pill Hub first.");
+            if (Environment.OSVersion.Version.Build < m.MinWindows) throw new HubException(m.Name + " needs a newer version of Windows.");
+            foreach (var name in m.Files)
+            {
+                string to = Path.Combine(staged, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                var from = zip.GetEntry(name) ?? zip.GetEntry(name.Replace('\\', '/'));
+                if (from == null) throw new HubException("The package is damaged.");
+                using (var file = File.Create(to)) CopyExactly(from.Open(), file, from.Length);
+            }
+        }
+
+        var w = Find(m.Id);
+        string folder = Path.Combine(WidgetsFolder, m.Id);
+        bool on = w != null && Config.Enabled.Contains(m.Id);
+        if (w != null) StopNow(w);
+
+        // what leaves: everything the old package brought, and whatever the new one is about to replace
+        var leaving = new HashSet<string>(m.Files, StringComparer.OrdinalIgnoreCase);
+        if (w != null) leaving.UnionWith(w.M.Files);
+        foreach (var data in m.Data) leaving.Remove(data);
+        var moved = new List<string>();
+        var placed = new List<string>();
+        try
+        {
+            foreach (var name in leaving)
+                if (File.Exists(Path.Combine(folder, name))) { Move(folder, backup, name); moved.Add(name); }
+            foreach (var name in m.Files) { Move(staged, folder, name); placed.Add(name); }
+            Log.Write((w == null ? "Added " : "Updated ") + m.Name + " " + m.Version);
+            var installed = Settle(m);
+            if (on)
+            {
+                StartNow(installed);
+                if (installed.Proc != null && installed.Proc.Ended(2500) && installed.Proc.Code != 0) throw new HubException("The new version of " + m.Name + " does not run here.");
+                if (installed.Proc == null && installed.Problem != null) throw new HubException(installed.Problem);
+            }
+            else if (w == null) // somebody who adds a pill wants to see it
+            {
+                Config.Enabled.Add(m.Id);
+                Config.Save();
+                StartNow(installed);
+            }
+            return installed;
+        }
+        catch (Exception e)
+        {
+            Log.Write(e);
+            var broken = Find(m.Id);
+            if (broken != null) StopNow(broken);
+            foreach (var name in placed) File.Delete(Path.Combine(folder, name));
+            foreach (var name in moved) Move(backup, folder, name);
+            ReadWidgets();
+            var old = Find(m.Id);
+            if (old == null) throw;
+            if (on) StartNow(old);
+            throw new HubException(Words(e) + " The version you had is back.");
+        }
+        finally
+        {
+            DeleteFolder(staged);
+            DeleteFolder(backup);
+        }
+    }
+
+    // reads the new version from its folder
+    Widget Settle(Manifest m)
+    {
+        ReadWidgets();
+        var w = Find(m.Id);
+        if (w == null) throw new HubException(m.Name + " could not be read after it was installed.");
+        w.M.Files = m.Files;
+        w.Problem = null;
+        return w;
+    }
+
+    static void CopyExactly(Stream from, Stream to, long length)
+    {
+        using (from)
+        {
+            var part = new byte[81920];
+            int n;
+            while ((n = from.Read(part, 0, part.Length)) > 0)
+            {
+                length -= n;
+                if (length < 0) throw new HubException("The package is damaged.");
+                to.Write(part, 0, n);
+            }
+        }
+    }
+
+    static void Move(string from, string to, string name)
+    {
+        string target = Path.Combine(to, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(target));
+        for (int i = 0; ; i++)
+            try { File.Move(Path.Combine(from, name), target); return; }
+            catch (IOException) { if (i == 20) throw; System.Threading.Thread.Sleep(150); } // a scanner may be reading it
+    }
+
+    static void DeleteFolder(string folder)
+    {
+        try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        catch (IOException e) { Log.Write(e.Message); }
+        catch (UnauthorizedAccessException e) { Log.Write(e.Message); }
+    }
+
+    // Takes the program away and leaves the settings and history, so that adding it again brings everything back.
+    public void Remove(Widget w)
+    {
+        Do(delegate
+        {
+            Guard(w, "Removing", delegate
+            {
+                StopNow(w);
+                Config.Enabled.Remove(w.M.Id);
+                Config.Save();
+                var files = new List<string>(w.M.Files);
+                files.Add(w.M.Exe);
+                files.Remove("widget.json");
+                foreach (var name in files)
+                    if (!w.M.Data.Contains(name)) File.Delete(Path.Combine(w.Folder, name));
+                File.Delete(Path.Combine(w.Folder, "widget.json")); // last: until then it is still installed
+                if (Directory.GetFileSystemEntries(w.Folder).Length == 0) Directory.Delete(w.Folder);
+                ReadWidgets();
+            });
+        });
+    }
+
+    // ---- the hub's own update ----
+
+    public volatile bool HubUpdating;
+
+    public void UpdateHub()
+    {
+        Do(delegate
+        {
+            var offer = HubUpdate;
+            if (offer == null) return;
+            HubUpdating = true;
+            HubProblem = null;
+            Tell();
+            string fresh = Path.Combine(CacheFolder, "PillHub.exe"), old = Exe + ".old";
+            try
+            {
+                Directory.CreateDirectory(CacheFolder);
+                File.WriteAllBytes(fresh, Fetch(offer, null));
+                if (Manifest.ReadVersion(FileVersionInfo.GetVersionInfo(fresh).FileVersion) != offer.Version) throw new HubException("The download is not the version it should be.");
+                File.Delete(old);
+                File.Move(Exe, old); // a running program can be renamed, not replaced
+                try { File.Move(fresh, Exe); }
+                catch (Exception) { File.Move(old, Exe); throw; }
+                Log.Write("Updated Pill Hub to " + offer.Version);
+                var r = Replaced;
+                if (r != null) r();
+            }
+            catch (Exception e) { Log.Write(e); HubProblem = Words(e); }
+            finally { HubUpdating = false; }
+            Tell();
+        });
+    }
+
+    void CleanUp()
+    {
+        try { File.Delete(Exe + ".old"); }
+        catch (IOException) { } // the copy before this one is still closing; next time
+        catch (UnauthorizedAccessException) { }
+    }
+}

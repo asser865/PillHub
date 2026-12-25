@@ -1,0 +1,342 @@
+{
+  "id": "netspeed",
+  "name": "NetSpeedPill",
+  "version": "1.1.0",
+  "author": "asser865",
+  "description": "Internet speed, data use and prayer times on the taskbar.",
+  "exe": "NetSpeedPill.exe",
+  "quitArgs": "--quit",
+  "icon": "icon.png",
+  "pills": [
+    {
+      "id": "speed",
+      "name": "Net speed",
+      "description": "Upload and download speed, and how much data you used today. Double-click the pill for the whole month.",
+      "preview": "preview-speed.png",
+      "hiddenBy": "no-speed.txt"
+    },
+    {
+      "id": "prayer",
+      "name": "Prayer times",
+      "description": "The next prayer and how long is left. Click the pill for all of today's times.",
+      "icon": "icon-prayer.png",
+      "preview": "preview-prayer.png",
+      "hiddenBy": "no-prayers.txt"
+    }
+  ],
+  "data": [
+    "usage.csv",
+    "position.txt",
+    "prayer-position.txt",
+    "prayer.txt",
+    "limit.txt",
+    "no-prayers.txt",
+    "no-speed.txt",
+    "error.txt"
+  ],
+  "settings": [
+    {
+      "pill": "speed",
+      "label": "Monthly limit",
+      "help": "Shown in the month view. 0 means no limit.",
+      "type": "number",
+      "style": "text",
+      "file": "limit.txt",
+      "default": "0",
+      "min": 0,
+      "max": 100000,
+      "step": 10,
+      "unit": "GB"
+    },
+    {
+      "pill": "speed",
+      "key": "size",
+      "label": "Text size",
+      "type": "choice",
+      "file": "position.txt",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "S" },
+        { "value": "1", "label": "M" },
+        { "value": "2", "label": "L" },
+        { "value": "3", "label": "XL" }
+      ]
+    },
+    {
+      "pill": "speed",
+      "key": "weight",
+      "label": "Text weight",
+      "type": "choice",
+      "file": "position.txt",
+      "default": "3",
+      "options": [
+        { "value": "0", "label": "Light" },
+        { "value": "1", "label": "Regular" },
+        { "value": "2", "label": "Semi" },
+        { "value": "3", "label": "Bold" }
+      ]
+    },
+    {
+      "pill": "speed",
+      "key": "colour",
+      "label": "Text colour",
+      "type": "color",
+      "file": "position.txt",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "16777215", "label": "White" },
+        { "value": "11053229", "label": "Grey" },
+        { "value": "5941759", "label": "Blue" },
+        { "value": "5036411", "label": "Green" },
+        { "value": "16766011", "label": "Yellow" },
+        { "value": "16747069", "label": "Orange" },
+        { "value": "16740270", "label": "Pink" }
+      ]
+    },
+    {
+      "pill": "speed",
+      "key": "locked",
+      "label": "Lock in place",
+      "help": "Switch this off to drag the pill where you want it.",
+      "type": "toggle",
+      "file": "position.txt",
+      "default": "1"
+    },
+    {
+      "pill": "prayer",
+      "key": "City",
+      "label": "City",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "Cairo",
+      "clears": [
+        "Method",
+        "TimeZoneId",
+        "Latitude",
+        "Longitude"
+      ],
+      "options": [
+        { "value": "Cairo", "label": "Cairo, Egypt" },
+        { "value": "Alexandria", "label": "Alexandria, Egypt" },
+        { "value": "Giza", "label": "Giza, Egypt" },
+        { "value": "Port Said", "label": "Port Said, Egypt" },
+        { "value": "Suez", "label": "Suez, Egypt" },
+        { "value": "Ismailia", "label": "Ismailia, Egypt" },
+        { "value": "Damietta", "label": "Damietta, Egypt" },
+        { "value": "Mansoura", "label": "Mansoura, Egypt" },
+        { "value": "Zagazig", "label": "Zagazig, Egypt" },
+        { "value": "Banha", "label": "Banha, Egypt" },
+        { "value": "Kafr El Sheikh", "label": "Kafr El Sheikh, Egypt" },
+        { "value": "Tanta", "label": "Tanta, Egypt" },
+        { "value": "Shibin El Kom", "label": "Shibin El Kom, Egypt" },
+        { "value": "Damanhur", "label": "Damanhur, Egypt" },
+        { "value": "Beni Suef", "label": "Beni Suef, Egypt" },
+        { "value": "Faiyum", "label": "Faiyum, Egypt" },
+        { "value": "Minya", "label": "Minya, Egypt" },
+        { "value": "Asyut", "label": "Asyut, Egypt" },
+        { "value": "Sohag", "label": "Sohag, Egypt" },
+        { "value": "Qena", "label": "Qena, Egypt" },
+        { "value": "Luxor", "label": "Luxor, Egypt" },
+        { "value": "Aswan", "label": "Aswan, Egypt" },
+        { "value": "Hurghada", "label": "Hurghada, Egypt" },
+        { "value": "Kharga", "label": "Kharga, Egypt" },
+        { "value": "Marsa Matruh", "label": "Marsa Matruh, Egypt" },
+        { "value": "Arish", "label": "Arish, Egypt" },
+        { "value": "El Tor", "label": "El Tor, Egypt" },
+        { "value": "Sharm El Sheikh", "label": "Sharm El Sheikh, Egypt" },
+        { "value": "Mecca", "label": "Mecca, Saudi Arabia" },
+        { "value": "Medina", "label": "Medina, Saudi Arabia" },
+        { "value": "Riyadh", "label": "Riyadh, Saudi Arabia" },
+        { "value": "Jeddah", "label": "Jeddah, Saudi Arabia" },
+        { "value": "Dammam", "label": "Dammam, Saudi Arabia" },
+        { "value": "Dubai", "label": "Dubai, United Arab Emirates" },
+        { "value": "Abu Dhabi", "label": "Abu Dhabi, United Arab Emirates" },
+        { "value": "Doha", "label": "Doha, Qatar" },
+        { "value": "Kuwait City", "label": "Kuwait City, Kuwait" },
+        { "value": "Manama", "label": "Manama, Bahrain" },
+        { "value": "Muscat", "label": "Muscat, Oman" },
+        { "value": "Sanaa", "label": "Sanaa, Yemen" },
+        { "value": "Amman", "label": "Amman, Jordan" },
+        { "value": "Jerusalem", "label": "Jerusalem, Palestine" },
+        { "value": "Gaza", "label": "Gaza, Palestine" },
+        { "value": "Beirut", "label": "Beirut, Lebanon" },
+        { "value": "Damascus", "label": "Damascus, Syria" },
+        { "value": "Baghdad", "label": "Baghdad, Iraq" },
+        { "value": "Tehran", "label": "Tehran, Iran" },
+        { "value": "Istanbul", "label": "Istanbul, Turkey" },
+        { "value": "Ankara", "label": "Ankara, Turkey" },
+        { "value": "Khartoum", "label": "Khartoum, Sudan" },
+        { "value": "Tripoli", "label": "Tripoli, Libya" },
+        { "value": "Tunis", "label": "Tunis, Tunisia" },
+        { "value": "Algiers", "label": "Algiers, Algeria" },
+        { "value": "Rabat", "label": "Rabat, Morocco" },
+        { "value": "Casablanca", "label": "Casablanca, Morocco" },
+        { "value": "Lagos", "label": "Lagos, Nigeria" },
+        { "value": "Nairobi", "label": "Nairobi, Kenya" },
+        { "value": "Johannesburg", "label": "Johannesburg, South Africa" },
+        { "value": "Karachi", "label": "Karachi, Pakistan" },
+        { "value": "Lahore", "label": "Lahore, Pakistan" },
+        { "value": "Islamabad", "label": "Islamabad, Pakistan" },
+        { "value": "Kabul", "label": "Kabul, Afghanistan" },
+        { "value": "Delhi", "label": "Delhi, India" },
+        { "value": "Mumbai", "label": "Mumbai, India" },
+        { "value": "Dhaka", "label": "Dhaka, Bangladesh" },
+        { "value": "Kuala Lumpur", "label": "Kuala Lumpur, Malaysia" },
+        { "value": "Singapore", "label": "Singapore, Singapore" },
+        { "value": "Jakarta", "label": "Jakarta, Indonesia" },
+        { "value": "Hong Kong", "label": "Hong Kong, China" },
+        { "value": "Tokyo", "label": "Tokyo, Japan" },
+        { "value": "Sydney", "label": "Sydney, Australia" },
+        { "value": "Melbourne", "label": "Melbourne, Australia" },
+        { "value": "London", "label": "London, United Kingdom" },
+        { "value": "Paris", "label": "Paris, France" },
+        { "value": "Berlin", "label": "Berlin, Germany" },
+        { "value": "Amsterdam", "label": "Amsterdam, Netherlands" },
+        { "value": "Brussels", "label": "Brussels, Belgium" },
+        { "value": "Madrid", "label": "Madrid, Spain" },
+        { "value": "Rome", "label": "Rome, Italy" },
+        { "value": "Vienna", "label": "Vienna, Austria" },
+        { "value": "Stockholm", "label": "Stockholm, Sweden" },
+        { "value": "Oslo", "label": "Oslo, Norway" },
+        { "value": "Moscow", "label": "Moscow, Russia" },
+        { "value": "New York", "label": "New York, United States" },
+        { "value": "Washington", "label": "Washington, United States" },
+        { "value": "Chicago", "label": "Chicago, United States" },
+        { "value": "Houston", "label": "Houston, United States" },
+        { "value": "Los Angeles", "label": "Los Angeles, United States" },
+        { "value": "Toronto", "label": "Toronto, Canada" },
+        { "value": "Montreal", "label": "Montreal, Canada" },
+        { "value": "Sao Paulo", "label": "Sao Paulo, Brazil" }
+      ],
+      "help": "For another place, click the pill and enter its coordinates."
+    },
+    {
+      "pill": "prayer",
+      "key": "Method",
+      "label": "Calculation method",
+      "help": "Choosing a city sets its usual method.",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "Egypt",
+      "options": [
+        { "value": "Egypt", "label": "Egyptian General Authority" },
+        { "value": "MWL", "label": "Muslim World League" },
+        { "value": "UmmAlQura", "label": "Umm al-Qura, Makkah" },
+        { "value": "ISNA", "label": "ISNA, North America" },
+        { "value": "Karachi", "label": "Karachi" },
+        { "value": "Dubai", "label": "Dubai" },
+        { "value": "Kuwait", "label": "Kuwait" },
+        { "value": "Qatar", "label": "Qatar" },
+        { "value": "Turkey", "label": "Turkey (Diyanet)" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "HanafiAsr",
+      "label": "Later Asr (Hanafi)",
+      "type": "toggle",
+      "file": "prayer.txt",
+      "default": "false",
+      "options": [
+        "false",
+        "true"
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "Use24Hour",
+      "label": "Clock",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "false",
+      "options": [
+        { "value": "false", "label": "12-hour" },
+        { "value": "true", "label": "24-hour" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "Notify",
+      "label": "Notice at prayer time",
+      "help": "A small card and a soft sound.",
+      "type": "toggle",
+      "file": "prayer.txt",
+      "default": "true",
+      "options": [
+        "false",
+        "true"
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "RemindMinutes",
+      "label": "Remind me before",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "5",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "5", "label": "5 min" },
+        { "value": "10", "label": "10" },
+        { "value": "15", "label": "15" },
+        { "value": "30", "label": "30" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "size",
+      "label": "Text size",
+      "type": "choice",
+      "file": "prayer-position.txt",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "S" },
+        { "value": "1", "label": "M" },
+        { "value": "2", "label": "L" },
+        { "value": "3", "label": "XL" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "weight",
+      "label": "Text weight",
+      "type": "choice",
+      "file": "prayer-position.txt",
+      "default": "2",
+      "options": [
+        { "value": "0", "label": "Light" },
+        { "value": "1", "label": "Regular" },
+        { "value": "2", "label": "Semi" },
+        { "value": "3", "label": "Bold" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "colour",
+      "label": "Text colour",
+      "type": "color",
+      "file": "prayer-position.txt",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "16777215", "label": "White" },
+        { "value": "11053229", "label": "Grey" },
+        { "value": "5941759", "label": "Blue" },
+        { "value": "5036411", "label": "Green" },
+        { "value": "16766011", "label": "Yellow" },
+        { "value": "16747069", "label": "Orange" },
+        { "value": "16740270", "label": "Pink" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "key": "locked",
+      "label": "Lock in place",
+      "help": "Switch this off to drag the pill where you want it.",
+      "type": "toggle",
+      "file": "prayer-position.txt",
+      "default": "1"
+    }
+  ]
+}
