@@ -243,7 +243,6 @@ static class Live
         foreach (var t in titles) if (Array.IndexOf(except, t) < 0 && before[t] != At(t).Left) return false;
         return true;
     }
-    static double Cpu() { double all = 0; foreach (var p in running.Values) { p.Refresh(); all += p.TotalProcessorTime.TotalMilliseconds; } return all; }
 
     static int Main(string[] args)
     {
@@ -341,10 +340,16 @@ static class Live
             Send2("Test two", "PillHub.Look", 0);
             Console.WriteLine("      the slowest answer to a mouse move: " + slowest.ToString("0.0") + " ms");
             Check(slowest < 30, "dragging does not lag");
-            double cpu = Cpu();
-            Thread.Sleep(12000);
-            Console.WriteLine("      processor for all of them: " + ((Cpu() - cpu) / 120).ToString("0.00") + "% of one core");
-            foreach (var p in running.Values) if (!p.HasExited) Console.WriteLine("      " + p.ProcessName + ": " + (p.PrivateMemorySize64 / 1048576.0).ToString("0.0") + " MB");
+            // how light each one is while nothing special happens
+            var used = new Dictionary<Process, double>();
+            foreach (var p in running.Values) { p.Refresh(); used[p] = p.TotalProcessorTime.TotalMilliseconds; }
+            Thread.Sleep(20000);
+            foreach (var p in running.Values)
+            {
+                p.Refresh();
+                if (p.HasExited) continue;
+                Console.WriteLine("      " + p.ProcessName + ": " + (p.PrivateMemorySize64 / 1048576.0).ToString("0.0") + " MB, processor " + ((p.TotalProcessorTime.TotalMilliseconds - used[p]) / 200).ToString("0.00") + "% of one core");
+            }
         }
         catch (Exception e) { bad++; Console.WriteLine("FAIL  " + e); }
         finally { foreach (var exe in new List<string>(running.Keys)) Kill(exe); }

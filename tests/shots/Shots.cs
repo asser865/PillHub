@@ -38,29 +38,40 @@ static class Shots
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var w = new HubWindow(hub) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
         w.Show();
+        // neither the wallpaper nor the folders of whoever takes them
+        ((Border)Get(w, "stage")).Background = new LinearGradientBrush(Color.FromRgb(0x2B, 0x5C, 0x7A), Color.FromRgb(0xC9, 0x8F, 0x6B), 75);
+        foreach (var id in new[] { "netspeed", "phonesend" }) typeof(Widget).GetField("Proc", All).SetValue(hub.Find(id), Os.Watched.Open(System.Diagnostics.Process.GetCurrentProcess().Id));
+        Look.Put(w.Resources, true, Color.FromRgb(0x00, 0xB7, 0xC3)); // the same on every PC
+        w.Refresh();
         var list = (ListBox)Get(w, "list");
-        for (int i = 0; i < list.Items.Count; i++) { list.SelectedIndex = i; w.Refresh(); Save(w, to + "\\page" + i + ".png"); }
+        for (int i = 0; i < list.Items.Count; i++) { list.SelectedIndex = i; w.Refresh(); Save(w, to + "\\" + new[] { "interlude", "net-speed", "prayer-times", "phonesend", "pulsepill" }[i] + ".png"); }
         // an update, a new pill, a copy outside and a fault
         hub.Offers = new List<Offer> { new Offer { Id = "pulse", Version = new Version(1, 9, 0), Notes = "Shows the temperature too." }, new Offer { Id = "coffee", Name = "Coffee timer", Description = "Counts down while it brews.", Version = new Version(1, 0, 0), IconData = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(root, "widgets", "pulse", "icon.png"))) } };
-        hub.HubOffer = new Offer { Id = "hub", Version = new Version(1, 1, 0), Notes = "" };
+        hub.HubOffer = new Offer { Id = "hub", Version = new Version(1, 9, 0), Notes = "" };
         hub.Find("interlude").Standalone = @"C:\Users\You\Downloads\Interlude\Interlude.exe";
         hub.Find("phonesend").Problem = "Its program file is missing. Your antivirus may have removed it.";
-        for (int i = 0; i < list.Items.Count; i++) { list.SelectedIndex = i; w.Refresh(); Save(w, to + "\\state" + i + ".png"); }
+        list.SelectedIndex = 0; w.Refresh(); Save(w, to + "\\outside-copy.png");
+        list.SelectedIndex = 3; w.Refresh(); Save(w, to + "\\problem.png");
+        list.SelectedIndex = 4; w.Refresh(); Save(w, to + "\\update.png");
         w.GetType().GetMethod("AskToMoveIn", All).Invoke(w, new object[] { hub.Find("interlude") });
-        Save(w, to + "\\ask.png");
+        Save(w, to + "\\question.png");
         ((Grid)Get(w, "cover")).Visibility = Visibility.Collapsed;
-        Go(w, 1); Save(w, to + "\\more.png");
-        Go(w, 2); Save(w, to + "\\settings.png");
+        Go(w, 1); Save(w, to + "\\get-more-pills.png");
+        typeof(Hub).GetField("Root", All).SetValue(hub, @"C:\Users\You\Documents\PillHub");
+        Go(w, 2); Save(w, to + "\\hub-settings.png");
+        typeof(Hub).GetField("Root", All).SetValue(hub, root);
         // the other colours, and as small as it gets
         list.SelectedIndex = 2;
-        Look.Put(w.Resources, !Look.IsDark, Color.FromRgb(0xFF, 0xE6, 0x00));
-        w.Refresh(); Save(w, to + "\\othercolours.png");
-        Look.Put(w.Resources);
+        Look.Put(w.Resources, false, Color.FromRgb(0xFF, 0xE6, 0x00));
+        w.Refresh(); Save(w, to + "\\light-odd-accent.png");
+        Look.Put(w.Resources, false, Color.FromRgb(0x00, 0x67, 0xC0));
+        w.Refresh(); Save(w, to + "\\light.png");
+        Look.Put(w.Resources, true, Color.FromRgb(0x00, 0xB7, 0xC3));
         w.Width = w.MinWidth; w.Height = w.MinHeight;
-        list.SelectedIndex = 1; w.Refresh(); Save(w, to + "\\small.png");
+        list.SelectedIndex = 1; w.Refresh(); Save(w, to + "\\narrow.png");
         // nothing installed, nothing offered
         hub.Widgets = new List<Widget>(); hub.Offers = new List<Offer>(); hub.HubOffer = null;
-        w.Refresh(); Save(w, to + "\\empty.png");
+        w.Refresh(); Save(w, to + "\\no-pills.png");
         w.Close();
         hub.End(false);
     }

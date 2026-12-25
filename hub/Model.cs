@@ -319,7 +319,6 @@ class Config
     readonly string file;
     public readonly HashSet<string> Enabled = new HashSet<string>();
     public bool AutoUpdate;
-    public bool Welcomed;
     public int Width, Height; // of the window, as the user left it
     public string Told = ""; // the updates a notice was already shown for
 
@@ -333,7 +332,6 @@ class Config
             var d = Js.Parse(File.ReadAllText(file, Encoding.UTF8));
             foreach (var id in Js.Texts(d, "enabled")) Enabled.Add(id);
             AutoUpdate = Js.Flag(d, "autoUpdate", false);
-            Welcomed = Js.Flag(d, "welcomed", false);
             Told = Js.Text(d, "told", "");
             Width = Js.Number(d, "width", 0);
             Height = Js.Number(d, "height", 0);
@@ -346,7 +344,6 @@ class Config
         var d = new Dictionary<string, object>();
         d["enabled"] = new List<string>(Enabled);
         d["autoUpdate"] = AutoUpdate;
-        d["welcomed"] = Welcomed;
         d["told"] = Told;
         if (Width > 0) { d["width"] = Width; d["height"] = Height; }
         try { SettingsFile.Replace(file, new[] { Js.Write(d) }); }

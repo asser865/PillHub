@@ -6,11 +6,12 @@
   "exe": "__EXE__.exe",
   "icon": "icon.png",
   "preview": "preview.png",
+  "quick": ["Lock position", "Back to its usual place"],
   "data": ["settings.ini", "error.txt"],
   "settings": [
-    { "key": "seconds", "label": "Show seconds", "type": "toggle", "default": "0" },
+    { "key": "seconds", "label": "Show seconds", "group": "On the pill", "type": "toggle", "default": "0" },
     {
-      "key": "color", "label": "Ring colour", "type": "color", "default": "",
+      "key": "color", "label": "Ring colour", "group": "On the pill", "type": "color", "default": "",
       "options": [
         { "value": "", "label": "Automatic" },
         { "value": "#FFFFFF", "label": "White" },

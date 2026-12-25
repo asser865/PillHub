@@ -42,7 +42,7 @@ $server = $null
 try {
     # a project of its own, without the other pills
     New-Item -ItemType Directory "$t\project\widgets" | Out-Null
-    foreach ($i in 'hub', 'shared', 'sdk', 'store', 'build.ps1', 'new-pill.ps1', 'publish.ps1') { Copy-Item "$root\$i" "$t\project" -Recurse }
+    foreach ($i in 'hub', 'shared', 'sdk', 'build.ps1', 'new-pill.ps1', 'publish.ps1') { Copy-Item "$root\$i" "$t\project" -Recurse }
     [IO.File]::WriteAllText("$t\project\hub\version.json", '{ "version": "1.0.0" }')
     & "$t\project\new-pill.ps1" 'Trial pill' | Out-Null
     $publish = "$t\project\publish.ps1"; $web = "$t\web"

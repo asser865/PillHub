@@ -24,6 +24,8 @@ history.dat
 .env.*
 *.key
 *.pfx
+*.p12
+*.pem
 *.token
 
 # the PC's and the editors' own

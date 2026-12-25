@@ -1,18 +1,40 @@
 # Pill Hub
 
-One app for all your taskbar pills: Net speed, Prayer times, PhoneSend, PulsePill and Interlude. Switch each one on or off, change its settings, add new pills, and install updates with one click.
+Small pills for the Windows taskbar, all in one app. Switch each one on or off, put it where you like, change how it looks, and install updates with one click.
 
-## Use it
+![The Pill Hub window with the settings of the Net speed pill](design/screens/net-speed.png)
 
-1. Run `.\build.ps1`. It makes `dist\PillHub` and `dist\PillHub.zip`.
-2. Extract the ZIP somewhere it can stay, such as Documents, and start `PillHub.exe`. Do not use the copy in `dist`: that folder is made afresh with each build.
-3. If a pill already runs from another folder, its page says so. **Move it in** closes that copy, takes its settings along, and starts it from the hub from then on. The old folder stays as it is.
+## The pills
 
-Closing the window leaves the hub by the clock. Right-click its icon for the switches and to quit.
+| Pill | What it shows |
+| --- | --- |
+| **Net speed** | Upload and download speed, and how much data you used today |
+| **Prayer times** | The next prayer and how long is left |
+| **PhoneSend** | Sends text, photos and files between the PC and your phone through your own Telegram bot |
+| **PulsePill** | Processor, memory and graphics use |
+| **Interlude** | Pauses your music or lowers it while another app plays sound |
 
-The programs are not signed, so Windows or an antivirus may stop them the first time. Allow the Pill Hub folder there.
+They work on the taskbar of Windows 10 and 11, also when it is see-through, and on the [Rusty Files](design/dock) dock with a look of their own.
 
-## Make a new pill
+## Install
+
+1. Download [PillHub.zip](https://github.com/asser865/PillHub/releases/download/store/PillHub.zip).
+2. Right-click it, choose **Extract All**, and put the folder somewhere it can stay, such as Documents.
+3. Start **PillHub.exe** in that folder.
+
+It needs Windows 10 or 11 and nothing else. The programs are not signed, so Windows or an antivirus may stop them the first time. If you trust them, choose **More info**, then **Run anyway**, or allow the folder in the antivirus.
+
+To remove it, switch off **Start with Windows** in Hub settings, right-click the icon by the clock, choose **Quit and close all pills**, and delete the folder.
+
+## Use
+
+- **Move a pill:** drag it left or right. The others make way and go back when there is room again.
+- **Lock a pill:** right-click it and choose **Lock position**. It then stays exactly there, whatever happens around it. **Lock all** is in Hub settings.
+- **Quick things** are in the right-click menu of each pill. **Lasting settings** are in the hub, on the pill's own page.
+- **A pill you already use from another folder:** its page offers **Move it in**, with its settings.
+- **New pills and updates** show up in the hub by themselves. Settings are never lost in an update, and a pill that does not start after one goes back to the version before.
+
+## Make your own pill
 
 ```powershell
 .\new-pill.ps1 "Coffee timer"
@@ -22,39 +44,33 @@ The programs are not signed, so Windows or an antivirus may stop them the first 
 .\try-pill.ps1 coffee-timer
 ```
 
-The first command makes `widgets\coffee-timer` with a small working pill. Change two files in it:
+The first makes a small working pill in `widgets\coffee-timer`, the second shows it on your taskbar. [How to make a pill](docs/making-a-pill.md) explains the rest, and [how to publish](docs/publishing.md) brings it to everyone.
 
-- `CoffeeTimer.cs`: what the pill draws, how often it looks for something new, what a click does.
-- `widget.json`: the name, the description, and the settings that Pill Hub shows.
+## Build and test
 
-`sdk\Pill.cs` does the rest: the place on the taskbar, dragging, the right-click menu, the panel that opens above the pill, and saving. A pill in any other language works too: it needs a `widget.json` that names its `.exe`.
-
-### Settings in widget.json
-
-| type | what people see | extra |
-| --- | --- | --- |
-| `toggle` | a switch, saved as `0` or `1` | |
-| `choice` | a row of choices, or a list when there are many | `options`: `value` and `label` |
-| `color` | coloured dots, saved as `#RRGGBB` | `options`: `value` and `label` |
-| `number` | a number with - and + | `min`, `max`, `step`, `unit` |
-| `text` | a text field | |
-
-Each one has a `key`, a `label`, a `default` and, if you like, a `help` line. They are saved in `settings.ini` beside the pill. Files listed under `data` belong to the user, and updates never touch them.
-
-To give a pill to one person, send them the `.pill` file from `dist\packages`. They choose **Add a pill from a file**.
-
-## Publish an update
+Nothing has to be installed: the C# compiler that comes with Windows does it.
 
 ```powershell
-.\publish.ps1 pulse 1.3.0 "Shows the temperature too"
+.\build.ps1
 ```
 
-That raises the version, builds, and uploads it. Everyone with Pill Hub gets a notice within 6 hours and installs it with one click, or without a click if they switched on automatic updates. If an updated pill does not start, the hub puts the version from before back.
+```powershell
+.\tests\all.ps1
+```
 
-`.\publish.ps1` alone publishes every pill whose version is higher than online, and new ones. `.\publish.ps1 hub 1.1.0 "New look"` updates Pill Hub itself.
+The first makes `dist\PillHub` and `dist\PillHub.zip`. The second also runs every test, in about a minute.
 
-The first time, `.\publish.ps1 -CreateRepo` makes the public GitHub page that the downloads come from. It holds only the finished programs, the list of updates and `store\README.md`, not this source.
+## What is where
 
-## Test
-
-`tests\all.ps1` builds everything and runs every test in about a minute. It closes only what it started.
+| Folder or file | What it holds |
+| --- | --- |
+| [hub](hub/) | The app: window, tray icon, starting and updating pills |
+| [widgets](widgets/) | One folder for each pill |
+| [shared](shared/) | What every pill uses: its place on the bar, reading the bar's colour, the link to the hub |
+| [sdk](sdk/) | The kit for new pills, and the template they start from |
+| [tests](tests/), [tools](tools/) | Tests, measurements, and the scripts that draw pictures |
+| [docs](docs/) | [Making a pill](docs/making-a-pill.md), [publishing](docs/publishing.md), [how it works](docs/how-it-works.md) |
+| [design](design/) | Research, pictures of every page, every word in the window |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [BUILD_PLAN.md](BUILD_PLAN.md), [BACKEND_PLAN.md](BACKEND_PLAN.md) | What it has to be, and the rules behind it |
+| [PROGRESS.md](PROGRESS.md), [CLAUDE.md](CLAUDE.md) | Where the work stands, and how it is done |

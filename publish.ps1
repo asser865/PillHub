@@ -3,9 +3,8 @@
 #   .\publish.ps1 hub 1.1.0 "New look"                      the same for Pill Hub itself
 #   .\publish.ps1                                           publish everything whose version is higher than online
 #   .\publish.ps1 -Remove coffee-timer                      take a pill off the list (people who have it keep it)
-#   .\publish.ps1 -CreateRepo                               once, the first time: makes the public page on GitHub
 #   .\publish.ps1 -LocalFolder C:\somewhere                 write the files there instead, to try it out
-param([string]$Id, [string]$Version, [string]$Notes, [string]$Remove, [switch]$CreateRepo, [string]$LocalFolder)
+param([string]$Id, [string]$Version, [string]$Notes, [string]$Remove, [string]$LocalFolder)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $utf8 = New-Object Text.UTF8Encoding $false
@@ -75,14 +74,8 @@ try {
         $ErrorActionPreference = 'Continue'
         $seen = gh repo view $repo --json visibility 2>$null | ConvertFrom-Json
         $ErrorActionPreference = 'Stop'
-        if (-not $seen) {
-            if (-not $CreateRepo) { throw "The page github.com/$repo does not exist yet, or GitHub cannot be reached. The first time, run:  .\publish.ps1 -CreateRepo" }
-            gh-do repo create $repo --public --add-readme --description 'Pills for the Windows taskbar, in one place' | Out-Host
-            $content = [Convert]::ToBase64String($utf8.GetBytes([IO.File]::ReadAllText("$here\store\README.md").Replace('__REPO__', $repo).Replace('__TAG__', $tag)))
-            $sha = gh-do api "repos/$repo/contents/README.md" --jq .sha
-            gh-do api -X PUT "repos/$repo/contents/README.md" -f message='How to install' -f "content=$content" -f "sha=$sha" --silent
-        }
-        elseif ($seen.visibility -ne 'PUBLIC') { throw "github.com/$repo is private, so nobody else could download from it." }
+        if (-not $seen) { throw "github.com/$repo cannot be reached. Look at the connection, and at who is signed in with:  gh auth status" }
+        if ($seen.visibility -ne 'PUBLIC') { throw "github.com/$repo is private, so nobody else could download from it. Make it public there first, under Settings." }
         $ErrorActionPreference = 'Continue'
         $assets = gh release view $tag --repo $repo --json assets 2>$null | ConvertFrom-Json
         $ErrorActionPreference = 'Stop'
@@ -109,7 +102,11 @@ try {
 
     foreach ($w in Get-ChildItem "$here\widgets" -Directory) {
         $info = Read-Json "$($w.FullName)\widget.json"
-        $places = @($w.FullName); if ((Test-Path "$($w.FullName)\build.json") -and (Read-Json "$($w.FullName)\build.json").sdk) { $places += "$here\sdk\Pill.cs" }
+        # the parts that it shares with others belong to it too
+        $how = if (Test-Path "$($w.FullName)\build.json") { Read-Json "$($w.FullName)\build.json" }
+        $places = @($w.FullName)
+        if ($how.sdk) { $places += "$here\sdk\Pill.cs" }
+        if ($how.sdk -or $how.bar) { $places += "$here\shared" } else { foreach ($name in $how.shared) { $places += "$here\shared\$name" } }
         $mark = Get-SourceSha $places
         $before = $pills[$info.id]
         if ($before -and (Get-Number $info.version) -le (Get-Number $before.version)) {

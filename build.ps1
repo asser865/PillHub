@@ -25,6 +25,12 @@ function Get-VersionSource([string]$version, [string]$name, [string]$work) {
     return $file
 }
 
+# One background thread less and a smaller heap, for every program that has no such file of its own.
+function Add-LightConfig([string]$exe) {
+    $file = "$exe.config"
+    if (-not (Test-Path -LiteralPath $file)) { Set-Content -LiteralPath $file -Encoding UTF8 -Value '<?xml version="1.0"?><configuration><runtime><gcConcurrent enabled="false"/></runtime></configuration>' }
+}
+
 function New-Zip([string]$folder, [string]$zip) {
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
     $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
@@ -70,6 +76,8 @@ function Build-Widget([string]$source, [string]$target) {
 
     $take = @($info.icon, $info.preview) + @($info.pills | ForEach-Object { $_.preview; $_.icon }) + @($how.include) | Where-Object { $_ } | Select-Object -Unique
     foreach ($f in $take) { if (Test-Path -LiteralPath "$target\$f") { continue }; Copy-Item -LiteralPath "$source\$f" -Destination "$target\$f" }
+    Add-LightConfig "$target\$($info.exe)"
+    $take = @($take) + "$($info.exe).config" | Select-Object -Unique
     # the finished widget.json also lists what belongs to the package, so that an update knows what to take away
     $files = @('widget.json', $info.exe) + $take
     $info | Add-Member -NotePropertyName files -NotePropertyValue $files -Force
@@ -104,6 +112,7 @@ foreach ($r in 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dl
 foreach ($c in Get-ChildItem "$here\hub" -Filter *.cs) { $o += $c.FullName }
 $o += Get-VersionSource $version 'Pill Hub' $work.FullName
 Invoke-Compiler $o
+Add-LightConfig "$app\PillHub.exe"
 Write-Host ("  {0,-14} {1}" -f 'Pill Hub', $version)
 
 foreach ($w in Get-ChildItem "$here\widgets" -Directory) {

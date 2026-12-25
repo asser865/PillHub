@@ -338,7 +338,7 @@ sealed class BarPlace
 
     public int TaskbarHome = -1, DockHome = -1; // -1: never moved
     public bool Locked;
-    public bool DockStart, TaskbarStart; // where it goes when it was never moved: the start of the bar, or its end
+    public bool DockStart = false, TaskbarStart = false; // where it goes when it was never moved: the start of the bar, or its end
     public Action Changed = delegate { }; // save it
     public Action Look = delegate { };    // go and call Find again
 
