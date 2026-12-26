@@ -111,7 +111,7 @@ The hub reads `catalog.json` at start and every 6 hours. Before anything is inst
 
 ## Domain rules: readable text
 
-Text is dark when the bar beside it is lighter than 155 of 255, and light again below 125. In between it stays as it is, so it cannot flicker. A shade lies under the letters while the pointer is not on the pill.
+Text is dark when the bar beside it is lighter than 155 of 255, and light again below 125. In between it stays as it is, so it cannot flicker. A shade lies under the letters only where they could not be read without it: none on a bar that is clearly dark (up to 80, for light text) or clearly light (from 185, for dark text), and more of it the closer the bar comes to the text's colour. While the pointer is on the pill there is none, because the pill is lit then.
 
 ## Upgrade path
 

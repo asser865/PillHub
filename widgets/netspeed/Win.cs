@@ -382,10 +382,10 @@ class Layer
     }
 
     // a soft shade under what was drawn, for bars that are see-through
-    protected void Shade(bool lightText, int floor)
+    protected void Shade(bool lightText, int floor, int need)
     {
         G.Flush(FlushIntention.Sync);
-        BarLook.Shade(points, Width, Height, Paint.Scale, lightText, floor);
+        BarLook.Shade(points, Width, Height, Paint.Scale, lightText, floor, need);
     }
 
     // moves the window to X, Y without drawing anything

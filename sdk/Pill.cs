@@ -453,10 +453,10 @@ class PillLayer
     }
 
     // a soft shade under what was drawn, so that it can be read on a see-through bar too
-    protected void Shade(bool lightText)
+    protected void Shade(bool lightText, int need)
     {
         g.Flush(FlushIntention.Sync);
-        BarLook.Shade(points, W, H, PillNative.Scale, lightText, 12);
+        BarLook.Shade(points, W, H, PillNative.Scale, lightText, 12, need);
     }
 
     // moves the window to X, Y without drawing anything
@@ -520,7 +520,8 @@ sealed class PillWindow : PillLayer
     BarWatch watch;
     IntPtr bar;       // the Windows taskbar, when the pill is on it
     bool inside;      // it lives inside that, and not on top
-    bool light, over, down, dragged, stopped;
+    readonly BarTone tone = new BarTone();
+    bool over, down, dragged, stopped;
     long nextLight;
 
     public PillWindow(Pill pill)
@@ -588,7 +589,7 @@ sealed class PillWindow : PillLayer
         PillNative.RECT r;
         if (bar == IntPtr.Zero || place.Held || clock.ElapsedMilliseconds < nextLight || !PillNative.GetWindowRect(bar, out r)) return;
         nextLight = clock.ElapsedMilliseconds + 5000;
-        light = BarLook.IsLight(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), X, W, light);
+        tone.Read(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), X, W);
     }
 
     // finding a place costs far more than drawing, so it is only done when something changed
@@ -643,7 +644,7 @@ sealed class PillWindow : PillLayer
     {
         if (W == 0 || H <= 0 || Handle == IntPtr.Zero) return;
         bool lit = over || place.Held;
-        var c = Surface(bar != IntPtr.Zero && light);
+        var c = Surface(bar != IntPtr.Zero && tone.Light);
         if (bar != IntPtr.Zero) c.Box(0, 0, c.Width, c.Height, 4, lit ? Color.FromArgb(34, 255, 255, 255) : Color.FromArgb(1, 1, 1, 1)); // 1: so that clicks land on it
         else
         {
@@ -652,7 +653,7 @@ sealed class PillWindow : PillLayer
         }
         try { pill.Draw(c); }
         catch (Exception e) { Pill.Problem(e); }
-        if (bar != IntPtr.Zero && !lit) Shade(!light);
+        if (bar != IntPtr.Zero && !lit) Shade(!tone.Light, tone.Need(!tone.Light));
         Present();
     }
 

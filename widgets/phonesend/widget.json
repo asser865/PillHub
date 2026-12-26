@@ -1,7 +1,7 @@
 {
   "id": "phonesend",
   "name": "PhoneSend",
-  "version": "2.2.0",
+  "version": "2.2.1", "notes": "Clean text again: no dark edges on a dark or see-through taskbar",
   "author": "asser865",
   "description": "Send text, photos and files between this PC and your phone through your own Telegram bot.",
   "exe": "PhoneSend.exe",

@@ -34,7 +34,7 @@ using IDataObject = System.Windows.Forms.IDataObject;
 [assembly: AssemblyTitle("PhoneSend")]
 [assembly: AssemblyProduct("PhoneSend")]
 [assembly: AssemblyDescription("Moves text, images and files between this PC and your phone through your own Telegram bot")]
-[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.2.1.0")]
 // Without this line the program would use SSL3/TLS 1.0 and could not connect to Telegram.
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: InternalsVisibleTo("PhoneSendTests")]
@@ -4492,7 +4492,8 @@ namespace PhoneSend
         private bool isSending, isOver, isDropping, hasNews;
         private readonly BarPlace spot; // where along the bar, and whether it is locked there
         private volatile bool canMove, canReset;
-        private bool isPressed, hasMoved, isLight;
+        private bool isPressed, hasMoved;
+        private readonly BarTone tone = new BarTone();
         private double nextLight;
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private double progress = -1;
@@ -4757,9 +4758,9 @@ namespace PhoneSend
             if (taskbar != null && window != null && window.IsShown && clock.Elapsed.TotalSeconds >= nextLight)
             {
                 nextLight = clock.Elapsed.TotalSeconds + 4;
-                isLight = BarLook.IsLight(taskbar.Box, place.X, painter.Width, isLight);
+                if (tone.Read(taskbar.Box, place.X, painter.Width)) motion.Start();
             }
-            bool isBright = rusty == null ? isLight
+            bool isBright = rusty == null ? tone.Light
                 : back.A == 255 && 0.299 * back.R + 0.587 * back.G + 0.114 * back.B > 140;
             Color ink = isBright ? Color.FromArgb(17, 18, 22) : Color.FromArgb(240, 240, 243);
             if (back == wantedBack && ink == wantedInk) return;
@@ -4992,7 +4993,7 @@ namespace PhoneSend
             if (bar is WindowsTaskbar && frame.Over == 0 && frame.Mood != PillMood.Drop) // readable on a see-through bar too
             {
                 surface.Graphics.Flush(FlushIntention.Sync);
-                BarLook.Shade(surface.Points, surface.Width, surface.Height, bar.Scale, frame.Ink.R > 128, 12);
+                BarLook.Shade(surface.Points, surface.Width, surface.Height, bar.Scale, frame.Ink.R > 128, 12, tone.Need(frame.Ink.R > 128));
             }
             window.Present(surface, place, 255);
             isDrawn = true;

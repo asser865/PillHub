@@ -11,7 +11,9 @@ function Wait($what, $seconds, [scriptblock]$test) {
     Check $what ([bool](& $test))
 }
 function MB($p) { [math]::Round((Get-Process -Id $p.Id).PrivateMemorySize64 / 1MB, 1) }
-$others = @(Get-Process NetSpeedPill, PhoneSend, Interlude, PulsePill -ErrorAction SilentlyContinue).Id
+# the pills somebody uses on this PC: the oldest process of each program, because a pill may open a panel as a second one
+function Others { @(Get-Process NetSpeedPill, PhoneSend, Interlude, PulsePill -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike "$s\*" } | Group-Object Path | ForEach-Object { ($_.Group | Sort-Object StartTime)[0].Id }) }
+$others = Others
 $pill = -not (Get-Process PulsePill -ErrorAction SilentlyContinue)
 try {
     Copy-Item "$root\dist\PillHub\*" $s -Recurse
@@ -37,7 +39,7 @@ try {
         Stop-Process -Id $pulse -Force
         Wait 'a pill that breaks down is started again' 12 { $m = Mine PulsePill; $m.Count -eq 1 -and $m[0].Id -ne $pulse }
     }
-    Check 'other running pills were left alone' (-not (Compare-Object @($others) @(@(Get-Process NetSpeedPill, PhoneSend, Interlude, PulsePill -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike "$s\*" }).Id)))
+    Check 'other running pills were left alone' (-not (Compare-Object @($others) @(Others)))
     if (Test-Path "$s\log.txt") { '      log:'; Get-Content "$s\log.txt" -TotalCount 15 }
 }
 finally {

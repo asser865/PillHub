@@ -1,8 +1,49 @@
 // What keeps a pill readable on any taskbar, also one that is see-through: whether its text has to be dark or light,
-// and a soft shade behind the text. On an ordinary taskbar the shade has the bar's own colour and is not seen.
+// and, only where the bar is too close to the text's colour, a soft shade behind the text.
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
+
+// What lies behind one pill. Read from the line just above it, so it follows the Windows theme, the accent colour and
+// whatever shows through.
+sealed class BarTone
+{
+    public bool Light; // the text has to be dark
+    int low = -1, high = -1; // the darkest and the lightest part, without single points
+
+    // true when the pill has to be drawn again
+    public bool Read(Rectangle bar, int x, int width)
+    {
+        return Take(BarLook.Line(x, bar.Top + 1, Math.Min(width, bar.Right - x)));
+    }
+
+    internal bool Take(int[] counts)
+    {
+        if (counts == null) return false;
+        long all = 0, sum = 0;
+        for (int i = 0; i < 256; i++) { all += counts[i]; sum += (long)counts[i] * i; }
+        if (all == 0) return false;
+        int dark = 0, bright = 255;
+        for (long n = counts[0]; n * 20 <= all; n += counts[dark]) dark++;
+        for (long n = counts[255]; n * 20 <= all; n += counts[bright]) bright--;
+        bool wasLight = Light;
+        int wasForLight = Need(true), wasForDark = Need(false);
+        // a small difference, and an average in between, change nothing: the pill must not flicker
+        Light = Light ? sum > 125 * all : sum > 155 * all;
+        if (low < 0 || Math.Abs(dark - low) > 8) low = dark;
+        if (high < 0 || Math.Abs(bright - high) > 8) high = bright;
+        return Light != wasLight || Need(true) != wasForLight || Need(false) != wasForDark;
+    }
+
+    // How much shade the text needs, from 0 to 100, in five steps. None where it can be read without: a shade that is
+    // not needed only makes a pill look dirty.
+    public int Need(bool lightText)
+    {
+        if (low < 0) return 0;
+        int need = lightText ? (high - 80) * 100 / 60 : (185 - low) * 100 / 50;
+        return Math.Max(0, Math.Min(100, (need + 24) / 25 * 25));
+    }
+}
 
 static class BarLook
 {
@@ -23,41 +64,36 @@ static class BarLook
     [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int width, int height, IntPtr from, int fromX, int fromY, uint how);
     [DllImport("gdi32.dll")] static extern bool GdiFlush();
 
-    // Is the bar light where the pill lies? Read from the line just above the pill, so it follows the Windows theme, the
-    // accent colour and whatever shows through. "before" is the last answer: a colour in between does not change it.
-    public static bool IsLight(Rectangle bar, int x, int width, bool before)
+    // How light each point of a line of the screen is, counted by lightness from 0 to 255. Null when it cannot be read.
+    internal static int[] Line(int x, int y, int width)
     {
-        int count = Math.Min(width, bar.Right - x);
-        if (count < 1) return before;
+        if (width < 1) return null;
         IntPtr screen = GetDC(IntPtr.Zero), memory = CreateCompatibleDC(screen), bits;
-        var head = new Head { Size = 40, Width = count, Height = -1, Planes = 1, BitCount = 32 };
+        var head = new Head { Size = 40, Width = width, Height = -1, Planes = 1, BitCount = 32 };
         IntPtr picture = CreateDIBSection(screen, ref head, 0, out bits, IntPtr.Zero, 0), old = SelectObject(memory, picture);
-        bool done = picture != IntPtr.Zero && BitBlt(memory, 0, 0, count, 1, screen, x, bar.Top + 1, 0x00CC0020);
-        double sum = 0;
-        if (done)
+        int[] found = null;
+        if (picture != IntPtr.Zero && BitBlt(memory, 0, 0, width, 1, screen, x, y, 0x00CC0020))
         {
             GdiFlush();
-            for (int i = 0; i < count; i++)
-            {
-                int c = Marshal.ReadInt32(bits, i * 4);
-                sum += 0.114 * (c & 255) + 0.587 * (c >> 8 & 255) + 0.299 * (c >> 16 & 255);
-            }
+            found = new int[256];
+            for (int i = 0; i < width; i++) found[Lightness(Marshal.ReadInt32(bits, i * 4))]++;
         }
         SelectObject(memory, old);
         DeleteObject(picture);
         DeleteDC(memory);
         ReleaseDC(IntPtr.Zero, screen);
-        if (!done) return before;
-        double light = sum / count;
-        return before ? light > 125 : light > 155;
+        return found;
     }
+
+    internal static int Lightness(int c) { return (114 * (c & 255) + 587 * (c >> 8 & 255) + 299 * (c >> 16 & 255)) / 1000; }
 
     static int[] pixels = new int[0], across = new int[0], shade = new int[0];
 
     // Lays a soft shade under everything on this picture that is more solid than "floor". Four bytes for each point,
-    // colours already multiplied by their opacity.
-    public static void Shade(IntPtr bits, int width, int height, float scale, bool lightText, int floor)
+    // colours already multiplied by their opacity. "need" is how much of it, from 0 to 100: see BarTone.
+    public static void Shade(IntPtr bits, int width, int height, float scale, bool lightText, int floor, int need)
     {
+        if (need <= 0) return;
         int n = width * height, r = Math.Max(1, (int)Math.Round(1.6f * scale));
         if (bits == IntPtr.Zero || n == 0) return;
         if (pixels.Length < n) { pixels = new int[n]; across = new int[n]; shade = new int[n]; }
@@ -88,7 +124,7 @@ static class BarLook
         {
             if (shade[i] == 0) continue;
             uint c = (uint)pixels[i];
-            int a = (int)(c >> 24), under = Math.Min(most, shade[i] / all * 2) * (255 - a) / 255;
+            int a = (int)(c >> 24), under = Math.Min(most, shade[i] / all * 2) * need / 100 * (255 - a) / 255;
             if (under == 0) continue;
             uint colour = lightText ? 0u : (uint)(under * 0x010101);
             pixels[i] = (int)(c + ((uint)under << 24) + colour);

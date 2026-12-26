@@ -1,5 +1,10 @@
 # Changelog
 
+## Pill Hub 1.2.1 (26 December 2026)
+
+**Net speed and Prayer times 1.2.1, PhoneSend 2.2.1, PulsePill 1.3.1**
+- Text has no dark edges any more on a dark taskbar. The shade behind it only comes where the bar is too light or too busy to read it without.
+
 ## Pill Hub 1.2.0 (26 December 2026)
 
 - **PillHub-Setup.exe:** one file that installs Pill Hub with one click, without administrator rights.

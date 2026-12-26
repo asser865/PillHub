@@ -10,7 +10,7 @@ using System.Threading;
 [assembly: AssemblyTitle("PulsePill")]
 [assembly: AssemblyDescription("Local CPU, memory and GPU monitor")]
 [assembly: AssemblyProduct("PulsePill")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
 
 static class Log
 {
@@ -37,7 +37,7 @@ sealed class Pulse : Layer
     int[] parts={0,1,2}; // which of CPU, RAM and GPU the pill shows
     readonly BarPlace place=new BarPlace{DockStart=true};
     BarWatch watch;
-    bool light;
+    readonly BarTone tone=new BarTone();
     long nextLight;
     NotifyIcon tray;
     public static readonly IntPtr Zero=IntPtr.Zero;
@@ -144,8 +144,7 @@ sealed class Pulse : Layer
         {
             nextLight=Metrics.Clock.ElapsedMilliseconds+5000;
             Native.RECT b;
-            bool now=Native.GetWindowRect(Slot.Tray,out b) && BarLook.IsLight(Rectangle.FromLTRB(b.Left,b.Top,b.Right,b.Bottom),X,Width,light);
-            if(now!=light) {light=now;Locate(true);}
+            if(Native.GetWindowRect(Slot.Tray,out b) && tone.Read(Rectangle.FromLTRB(b.Left,b.Top,b.Right,b.Bottom),X,Width)) Locate(true);
         }
         // Inside the taskbar only BarWatch tells when to look for another place; elsewhere other windows matter too.
         if(!Slot.Inside || Handle==Zero || !Native.IsWindow(Handle)) Locate(changed);
@@ -161,7 +160,7 @@ sealed class Pulse : Layer
         }
         if(place.Held) return;
         BarMap map;
-        var s=Placement.Locate(parts.Length,light,out map);
+        var s=Placement.Locate(parts.Length,tone.Light,out map);
         if(s.Bar!=Slot.Bar || s.W==0 && Slot.W!=0) place.Leave();
         changed=changed || s.Y!=Y || s.W!=Width || s.H!=Height || s.Light!=Slot.Light || s.Glass!=Slot.Glass || s.Tray!=Slot.Tray;
         Slot=s;
@@ -189,7 +188,7 @@ sealed class Pulse : Layer
         if(Slot.W<=0 || Handle==Zero) return;
         var g=Surface(Slot.W,Slot.H);
         new Design(g).Pill(Metrics.Current,parts,Width/Paint.Scale,Height/Paint.Scale,Slot.Bar,Slot.Light,Slot.Glass,over || place.Held);
-        if(Slot.Bar && !over) Shade(!Slot.Light,12); // readable on a see-through bar too
+        if(Slot.Bar && !over) Shade(!Slot.Light,12,tone.Need(!Slot.Light)); // readable on a see-through bar too
         Present();
     }
     public void Menu()

@@ -64,7 +64,8 @@ abstract class DockPill : Layer
     // the Windows taskbar, used when there is no rustyfiles dock
     bool onTaskbar, dockRunning;
     bool upright;          // the bar stands at the left or right edge of the screen
-    bool lightBar, over;
+    readonly BarTone tone = new BarTone();
+    bool over;
     IntPtr tray;
     Native.RECT bar;
     readonly BarPlace place = new BarPlace(); // where along the bar; shared with the pills of other programs
@@ -191,14 +192,14 @@ abstract class DockPill : Layer
     Color Backdrop()
     {
         if (!onTaskbar) return back;
-        if (over || dragging) return Color.FromArgb(lightBar ? 120 : 28, 255, 255, 255);
+        if (over || dragging) return Color.FromArgb(tone.Light ? 120 : 28, 255, 255, 255);
         return Color.FromArgb(1, 0, 0, 0); // looks empty but still takes the mouse
     }
 
     Color TextColour()
     {
         if (!textColour.IsEmpty) return textColour;
-        var automatic = !onTaskbar ? ink : lightBar ? Color.FromArgb(0x11, 0x12, 0x16) : Color.White;
+        var automatic = !onTaskbar ? ink : tone.Light ? Color.FromArgb(0x11, 0x12, 0x16) : Color.White;
         return automatic.ToArgb() == Color.White.ToArgb() ? UsualLight : automatic;
     }
 
@@ -235,7 +236,8 @@ abstract class DockPill : Layer
         var text = TextColour();
         Draw(g, big, small, text, lead, width - lead - tail);
         // readable on a see-through bar too; while it is lit up the light already does that
-        if (onTaskbar) Shade(text.GetBrightness() > 0.5f, over || dragging ? 130 : 12);
+        bool lightText = text.GetBrightness() > 0.5f;
+        if (onTaskbar) Shade(lightText, over || dragging ? 130 : 12, tone.Need(lightText));
         Put();
     }
 
@@ -418,10 +420,7 @@ abstract class DockPill : Layer
     {
         nextColourRead = Now + 5;
         if (hidden) return;
-        bool light = BarLook.IsLight(Rectangle.FromLTRB(bar.Left, bar.Top, bar.Right, bar.Bottom), X, Width, lightBar);
-        if (light == lightBar) return;
-        lightBar = light;
-        Changed();
+        if (tone.Read(Rectangle.FromLTRB(bar.Left, bar.Top, bar.Right, bar.Bottom), X, Width)) Changed();
     }
 
     void Raise()

@@ -4,7 +4,7 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 
 ## Now
 
-- **Current step:** none. Version 1.2.0 is published.
+- **Current step:** none. Version 1.2.1 is published.
 - **Last finished:** 9. The repository is public, and the downloads are in its release `store`.
 - **Next action:** the open boxes below.
 - **Waiting for the user:** D2, the licence, in [BUILD_PLAN.md](BUILD_PLAN.md#3-what-you-still-need-to-decide), agreement with the new window, and a day or two of use.
@@ -38,9 +38,9 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 
 | Part | Status |
 | --- | --- |
-| Hub 1.2.0: window, tray icon, updates | Done |
+| Hub 1.2.1: window, tray icon, updates | Done |
 | Installer `PillHub-Setup.exe`, and removing | Done |
-| Interlude 1.2.0, NetSpeedPill 1.2.0, PhoneSend 2.2.0, PulsePill 1.3.0 | Done |
+| Interlude 1.2.0, NetSpeedPill 1.2.1, PhoneSend 2.2.1, PulsePill 1.3.1 | Done |
 | Shared engine for places, and the kit for new pills | Done |
 | Online list and downloads | Published on 26 December 2026 |
 
@@ -62,7 +62,8 @@ Check: `tests\bar\test.ps1`, on a pretend taskbar and a pretend dock on a hidden
 ### See-through taskbar
 
 - [x] Contrast at least 4.5:1 on even and 3:1 on busy backgrounds. Check: `tests\bar\Readable.cs`
-- [x] Looked at on the user's own see-through taskbar
+- [x] No shade where the text can be read without it. The user saw dark edges on version 1.2.0. Check: `tests\bar\Readable.cs`
+- [x] Looked at on the user's own see-through taskbar, enlarged
 
 ### Installer
 
@@ -119,6 +120,7 @@ Check: `tests\setup.ps1`, in a trial folder.
 | 25 Dec 2026 | The window shows the user's own taskbar and takes its colours from Windows | It fits every desktop, and shows the answer first |
 | 25 Dec 2026 | The hub starts itself afresh when its window closes | Gives back about 50 MB |
 | 25 Dec 2026 | One repository for source and downloads | "i need 1 github repo for the hub" |
+| 26 Dec 2026 | The shade behind the text follows what lies behind the pill, from none to full | A shade that is always there made the pills look dirty on a dark bar |
 | 26 Dec 2026 | An installer of our own, in one file, exchanged only with a new hub version | The user wants one click and no warnings. Each new unsigned file starts without a reputation |
 | 26 Dec 2026 | The repository is public and 1.1.0 is published | The user's yes: "Publish it" |
 | 25 Dec 2026 | The dock look is frozen as pictures in `design\dock` | "make sure u dont delete the design for the widgets for the rusty files dock" |

@@ -1,7 +1,7 @@
 {
   "id": "netspeed",
   "name": "NetSpeedPill",
-  "version": "1.2.0",
+  "version": "1.2.1", "notes": "Clean text again: no dark edges on a dark or see-through taskbar",
   "author": "asser865",
   "description": "Internet speed, data use and prayer times on the taskbar.",
   "exe": "NetSpeedPill.exe",

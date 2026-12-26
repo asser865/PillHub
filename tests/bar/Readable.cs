@@ -13,7 +13,7 @@ static class Readable
     static double Lin(double v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
     static double Light(double r, double g, double b) { return 0.2126 * Lin(r) + 0.7152 * Lin(g) + 0.0722 * Lin(b); }
 
-    static Bitmap Pill(bool lightText, bool shade)
+    static Bitmap Pill(bool lightText, int need)
     {
         var b = new Bitmap(W, H, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(b))
@@ -26,23 +26,33 @@ static class Readable
             g.DrawString("Asr 2:47 PM", big, ink, 6, 2);
             g.DrawString("in 1h 12m left", small, ink, 6, 24);
         }
-        if (shade)
+        if (need > 0)
         {
             var d = b.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
-            BarLook.Shade(d.Scan0, W, H, 1.25f, lightText, 12);
+            BarLook.Shade(d.Scan0, W, H, 1.25f, lightText, 12, need);
             b.UnlockBits(d);
         }
         return b;
     }
 
-    // the worst contrast in any part of the text, 24 points wide
-    static double Contrast(Bitmap back, bool lightText, bool shade, Graphics show, int x, int y)
+    // what a pill finds out about a bar like this
+    static BarTone Behind(Bitmap back)
     {
-        using (var pill = Pill(lightText, false)) // where the letters are
+        var counts = new int[256];
+        for (int x = 0; x < W; x++) counts[BarLook.Lightness(back.GetPixel(x, 1).ToArgb())]++;
+        var tone = new BarTone();
+        tone.Take(counts);
+        return tone;
+    }
+
+    // the worst contrast in any part of the text, 24 points wide
+    static double Contrast(Bitmap back, bool lightText, int need, Graphics show, int x, int y)
+    {
+        using (var pill = Pill(lightText, 0)) // where the letters are
         using (var seen = new Bitmap(W, H, PixelFormat.Format32bppRgb))
         {
             using (var g = Graphics.FromImage(seen))
-            using (var over = Pill(lightText, shade)) { g.DrawImageUnscaled(back, 0, 0); g.DrawImageUnscaled(over, 0, 0); }
+            using (var over = Pill(lightText, need)) { g.DrawImageUnscaled(back, 0, 0); g.DrawImageUnscaled(over, 0, 0); }
             if (show != null) show.DrawImageUnscaled(seen, x, y);
             double worst = 99;
             for (int part = 0; part < W / 24; part++)
@@ -79,16 +89,19 @@ static class Readable
             for (int level = 0; level <= 255; level += 5)
                 foreach (bool lightText in new[] { true, false })
                 {
-                    // white letters stay up to 155, dark ones down to 125 (see BarLook.IsLight)
+                    // white letters stay up to 155, dark ones down to 125 (see BarTone)
                     if (lightText ? level > 155 : level < 125) continue;
                     using (var back = new Bitmap(W, H))
                     {
                         using (var g = Graphics.FromImage(back)) g.Clear(Color.FromArgb(level, level, level));
+                        int need = Behind(back).Need(lightText);
+                        // a shade that nobody needs makes the letters look dirty
+                        if ((lightText ? level <= 80 : level >= 185) && need > 0) { bad++; Console.WriteLine("FAIL  a shade at grey " + level + " where none is needed"); }
                         int at = level == 0 ? 0 : level == 75 ? 1 : level == 155 && lightText ? 2 : level == 255 ? 3 : -1;
-                        double c = Contrast(back, lightText, true, at < 0 ? null : show, Math.Max(0, at) * W, 0);
-                        if (at >= 0) Contrast(back, lightText, false, show, at * W, H);
+                        double c = Contrast(back, lightText, need, at < 0 ? null : show, Math.Max(0, at) * W, 0);
+                        if (at >= 0) Contrast(back, lightText, 0, show, at * W, H);
                         least = Math.Min(least, c);
-                        plain = Math.Min(plain, Contrast(back, lightText, false, null, 0, 0));
+                        plain = Math.Min(plain, Contrast(back, lightText, 0, null, 0, 0));
                         done++;
                         if (c < 4.5) { bad++; Console.WriteLine("FAIL  only " + c.ToString("0.0") + " at grey " + level + (lightText ? ", light text" : ", dark text")); }
                     }
@@ -105,9 +118,8 @@ static class Readable
                         for (int i = 0; i < 40; i++)
                             using (var b = new SolidBrush(Color.FromArgb(random.Next(60, 200), random.Next(210), random.Next(210), random.Next(210)))) g.FillEllipse(b, random.Next(-20, W), random.Next(-20, H), random.Next(10, 60), random.Next(10, 50));
                     }
-                    double sum = 0;
-                    for (int x = 0; x < W; x++) { var c = back.GetPixel(x, 1); sum += 0.299 * c.R + 0.587 * c.G + 0.114 * c.B; }
-                    double found = Contrast(back, sum / W <= 155, true, show, seed * W, H * 2);
+                    var behind = Behind(back);
+                    double found = Contrast(back, !behind.Light, behind.Need(!behind.Light), show, seed * W, H * 2);
                     done++;
                     Console.WriteLine("      busy picture " + (seed + 1) + ": at least " + found.ToString("0.0") + " to 1");
                     if (found < 3) { bad++; Console.WriteLine("FAIL  hard to read on it"); }

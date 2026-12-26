@@ -59,4 +59,4 @@ On Windows 10 a pill is a child of the taskbar, so open apps and the Start menu 
 
 ## See-through taskbars
 
-`shared\BarLook.cs` reads the line of screen just above the pill and chooses dark or light text, then lays a soft shade under the letters. On an ordinary bar the shade cannot be seen. The contrast is measured in `tests\bar\Readable.cs`: at least 5.3 to 1 on even backgrounds.
+`shared\BarLook.cs` reads the line of screen just above the pill and chooses dark or light text, then lays a soft shade under the letters, but only as much as they need: none on a bar that is clearly dark or clearly light. The contrast is measured in `tests\bar\Readable.cs`: at least 5.3 to 1 on even backgrounds.
