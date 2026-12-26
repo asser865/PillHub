@@ -72,6 +72,7 @@ Check: `tests\setup.ps1`, in a trial folder.
 - [x] One click installs and opens the hub, without administrator rights
 - [x] Over an older copy: settings, removed pills and newer pills stay as they are
 - [x] Removing leaves no program and no entry, and keeps settings unless told otherwise
+- [ ] `NetSpeedPill.exe` carries its name and version. Mended in `build.ps1`; it goes out with the pill's next version
 - [x] Bitdefender on this PC calls every file clean. Check: `tools\ask-antivirus.ps1`
 - [x] Installed in the usual place on a real PC, by the user, and three pills moved in
 - [ ] SmartScreen and other antivirus programs. Without a signature a warning is to be expected at first, see D3

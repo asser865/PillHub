@@ -64,9 +64,13 @@ function Build-Widget([string]$source, [string]$target) {
         # the shared part that places a pill on the bar, for every program that shows one
         if ($how.sdk -or $how.bar) { foreach ($c in Get-ChildItem "$here\shared" -Filter *.cs) { $o += $c.FullName } }
         foreach ($name in $how.shared) { $o += "$here\shared\$name" } # or only some files of it
-        if (-not ($code | Select-String -Pattern 'assembly:\s*AssemblyVersion' -Quiet)) { $o += Get-VersionSource $info.version $info.name $work $info.description }
+        if (-not @($code | Select-String -Pattern 'assembly:\s*AssemblyVersion')) { $o += Get-VersionSource $info.version $info.name $work $info.description }
         Invoke-Compiler $o
     } finally { Remove-Item -LiteralPath $work -Recurse -Force }
+
+    # antivirus programs trust a program less when it does not say what it is
+    $says = (Get-Item "$target\$($info.exe)").VersionInfo.FileVersion
+    if ($says -notlike "$($info.version)*") { throw "$($info.exe) says version $says, but widget.json says $($info.version)." }
 
     # a pill made with the kit draws its own picture for the hub's window
     if ($how.sdk -and $info.preview) {
