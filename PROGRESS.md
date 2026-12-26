@@ -99,7 +99,7 @@ Check: `tests\setup.ps1`, in a trial folder.
 
 - [x] A new pill, an update of a pill, and an update of the hub, from a server on this PC. Check: `tests\release.ps1`
 - [x] From GitHub, not signed in: every download has the right sum, an older PulsePill was updated, and a missing one was added
-- [ ] An update of the hub itself from GitHub. There is no second version yet
+- [x] An update of the hub itself from GitHub: 1.1.0 became 1.2.0 with one click
 
 ### Limits that must always hold
 
