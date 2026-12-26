@@ -93,11 +93,11 @@ Checked on 25 December 2026. Correct this section when something changes.
 
 | | Value |
 | --- | --- |
-| Source | `hub`, `shared`, `widgets`, `sdk` |
+| Source | `hub`, `setup`, `shared`, `widgets`, `sdk` |
 | Made with | C# 5 and .NET Framework 4.8, with the compiler that comes with Windows. The window is WPF, the tray icon Windows Forms, the pills are plain layered windows |
 | Version | `hub\version.json`, and `version` in each `widget.json` |
 | Secrets | None in the project. PhoneSend keeps its token encrypted in the user's own data |
-| Output | `dist\PillHub`, `dist\PillHub.zip`, `dist\packages\*.pill` |
+| Output | `dist\PillHub-Setup.exe`, `dist\PillHub.zip`, `dist\PillHub`, `dist\packages\*.pill` |
 | Updates | The release with the tag `store` of `github.com/asser865/PillHub` |
 
 **Build:**
@@ -114,6 +114,8 @@ Checked on 25 December 2026. Correct this section when something changes.
 
 | Other command | For |
 | --- | --- |
+| `.\tests\setup.ps1` | Installing, installing over it, and removing, in a trial folder |
+| `.\tools\ask-antivirus.ps1` | What this PC's antivirus says about every file that people download |
 | `.\tests\measure.ps1` | Memory, processor and graphics of the hub |
 | `.\tests\bar\test.ps1` | Placing, dragging, locking and the dock, with memory and processor of each pill |
 | `.\tests\shots\shots.ps1 design\screens` | New pictures of the window |
@@ -135,6 +137,7 @@ Checked on 25 December 2026. Correct this section when something changes.
 | Explorer makes the app list wide again when it likes | `BarPlace` watches it and asks again. Do not add a second watcher |
 | On a hidden desktop windows count as "not visible" | Use `BarApi.IsWindowVisible` in `shared` |
 | Pills look at whose windows the dock's are | A pretend dock has to be a program called `rustyfiles.exe` |
+| Two tests that both start PulsePill | One takes the other's for a copy outside the hub. `all.ps1` runs `setup` after `live` |
 | Two pills start at the same moment | A pill tells the others first, then reads the bar |
 | A WPF switch pressed by a screen reader does not raise `Click` | Use `OnTurn` in `Window.cs` |
 | Brushes in styles freeze | Colours only through `DynamicResource` and `SetResourceReference` |

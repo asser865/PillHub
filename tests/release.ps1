@@ -42,7 +42,7 @@ $server = $null
 try {
     # a project of its own, without the other pills
     New-Item -ItemType Directory "$t\project\widgets" | Out-Null
-    foreach ($i in 'hub', 'shared', 'sdk', 'build.ps1', 'new-pill.ps1', 'publish.ps1') { Copy-Item "$root\$i" "$t\project" -Recurse }
+    foreach ($i in 'hub', 'setup', 'shared', 'sdk', 'build.ps1', 'new-pill.ps1', 'publish.ps1') { Copy-Item "$root\$i" "$t\project" -Recurse }
     [IO.File]::WriteAllText("$t\project\hub\version.json", '{ "version": "1.0.0" }')
     & "$t\project\new-pill.ps1" 'Trial pill' | Out-Null
     $publish = "$t\project\publish.ps1"; $web = "$t\web"
@@ -92,6 +92,8 @@ try {
     & $publish trial-pill 1.1.0 'Now with "quotes" and more' -LocalFolder $web 6>&1 | Out-Null
     & $publish hub 1.1.0 'A better hub' -LocalFolder $web 6>&1 | Out-Null
     $list = Get-Content "$web\catalog.json" -Raw | ConvertFrom-Json
+    $setup = "$web\PillHub-Setup.exe"
+    Check 'the installer goes along with the hub' ((Test-Path $setup) -and (Get-Item $setup).VersionInfo.FileVersion -eq '1.1.0.0')
     Check 'both updates are on the list, with what is new' ($list.widgets[0].version -eq '1.1.0' -and $list.widgets[0].notes -eq 'Now with "quotes" and more' -and $list.hub.version -eq '1.1.0')
     Press 'Hub settings'; Press 'Check now'
     Press 'Update Trial pill'

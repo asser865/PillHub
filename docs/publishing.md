@@ -1,6 +1,6 @@
 # Publishing
 
-Everything comes from one GitHub release of this repository, with the tag `store`: the ZIP for new people, one `.pill` file for each pill, and `catalog.json`, the list that every hub reads.
+Everything comes from one GitHub release of this repository, with the tag `store`: `PillHub-Setup.exe` and the ZIP for new people, one `.pill` file for each pill, and `catalog.json`, the list that every hub reads.
 
 **The repository has to be public.** From a private one nobody else can download, and `publish.ps1` says so.
 
@@ -23,10 +23,16 @@ If a pill was changed but its version was not raised, the script warns and does 
 
 ## Before publishing
 
-1. `.\tests\all.ps1` passes.
+1. `.\tests\all.ps1` passes, and `.\tools\ask-antivirus.ps1` calls every file clean.
 2. The pill was looked at on a real taskbar.
 3. [CHANGELOG.md](../CHANGELOG.md) says what is new, in the words of someone who uses it.
 4. `git status` shows no file that belongs to a user.
+
+## Warnings about the installer
+
+The programs are not signed. Windows then goes by how often a file was downloaded, and a new file starts at zero. So `PillHub-Setup.exe` is exchanged only when the hub itself has a new version, not with every pill. It may bring a pill that is one version behind; the hub then offers the update.
+
+If an antivirus flags a file by mistake, report it to its maker as a false positive. For Bitdefender: [bitdefender.com/submit](https://www.bitdefender.com/submit/).
 
 ## What makes an update safe
 

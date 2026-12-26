@@ -37,7 +37,7 @@ People open it for less than a minute and get one answer: **which pills do I hav
 | # | Question | My recommendation | Needed at step |
 | --- | --- | --- | --- |
 | D2 | A licence | MIT if others may use the source. Without one, all rights stay with you | 9 |
-| D3 | Sign the programs? | Later. A certificate costs money each year, but Windows then stops warning | After release |
+| D3 | Sign the programs? | Apply to the SignPath Foundation, which signs public open source projects for free; it needs D2 first, and lists itself as the publisher. Microsoft's own service is for individuals in the USA and Canada only. No signature stops the Windows warning at once: trust also grows with downloads | After release |
 
 **Never added:** advertising, tracking, accounts, pills that switch themselves on.
 

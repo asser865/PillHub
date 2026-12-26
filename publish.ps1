@@ -27,6 +27,8 @@ function Get-SourceSha([string[]]$places) {
     try { return -join ($sha.ComputeHash($utf8.GetBytes($lines -join "`n")) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
 }
 
+$about = 'Download **PillHub-Setup.exe**, open it and click Install. PillHub.zip is the same without installing. The other files are the updates that Pill Hub installs by itself.'
+
 function gh-do { & gh @args; if ($LASTEXITCODE -ne 0) { throw "GitHub refused: gh $($args[0..1] -join ' ')" } }
 
 # ---- the version and what is new ----
@@ -79,7 +81,7 @@ try {
         $ErrorActionPreference = 'Continue'
         $assets = gh release view $tag --repo $repo --json assets 2>$null | ConvertFrom-Json
         $ErrorActionPreference = 'Stop'
-        if (-not $assets) { gh-do release create $tag --repo $repo --title 'Pill Hub' --notes 'Download **PillHub.zip**, extract it and start PillHub.exe. The other files are the updates that Pill Hub installs by itself.' | Out-Null }
+        if (-not $assets) { gh-do release create $tag --repo $repo --title 'Pill Hub' --notes $about | Out-Null }
         elseif ($assets.assets.name -contains 'catalog.json') {
             # without the list that is there, going on would put a poorer one in its place, so a failure ends it here
             gh-do release download $tag --repo $repo --pattern catalog.json --dir $work
@@ -126,11 +128,13 @@ try {
 
     $own = Read-Json "$here\hub\version.json"
     $hub = $online.hub
-    $mark = Get-SourceSha @("$here\hub")
+    $mark = Get-SourceSha @("$here\hub", "$here\setup")
     if (-not $hub -or (Get-Number $own.version) -gt (Get-Number $hub.version)) {
         $file = "PillHub-$($own.version).exe"
         Copy-Item "$here\dist\PillHub\PillHub.exe" "$out\$file"
-        $upload += $file
+        # the installer only changes together with the hub: Windows trusts a file more the longer people have downloaded it
+        Copy-Item "$here\dist\PillHub-Setup.exe" $out
+        $upload += $file, 'PillHub-Setup.exe'
         $hub = [ordered]@{ version = $own.version; url = $file; sha256 = Get-Sha "$out\$file"; size = (Get-Item "$out\$file").Length; notes = "$($own.notes)"; source = $mark }
         $news += "  Pill Hub $($own.version)"
     }
@@ -138,7 +142,7 @@ try {
 
     if (-not $news) { Write-Host 'Nothing new to publish.'; return }
 
-    # ---- send: first the packages, then the ZIP for new people, and last the list that points to them ----
+    # ---- send: first the packages and the installer, then the ZIP, and last the list that points to them ----
 
     Copy-Item "$here\dist\PillHub.zip" $out
     $list = [ordered]@{ hub = $hub; widgets = @($pills.Values) }
@@ -151,7 +155,8 @@ try {
     $news | ForEach-Object { Write-Host $_ }
     if (-not $LocalFolder) {
         Write-Host "People see it in Pill Hub within 6 hours, or at once with Check now."
-        Write-Host "To install Pill Hub: https://github.com/$repo/releases/download/$tag/PillHub.zip"
+        Write-Host "To install Pill Hub: https://github.com/$repo/releases/download/$tag/PillHub-Setup.exe"
+        gh-do release edit $tag --repo $repo --notes $about | Out-Null
     }
 }
 finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }

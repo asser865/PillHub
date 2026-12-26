@@ -16,7 +16,7 @@ try {
     Build "/target:winexe", "/out:$bin\hub9.exe", "$work\hub9.cs"
     $o = @('/target:exe', "/out:$bin\Tests.exe", '/main:Tests')
     foreach ($r in 'System.Core.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'Microsoft.CSharp.dll') { $o += "/r:$fw\$r" }
-    foreach ($c in 'Model', 'Runner', 'Store', 'Hub') { $o += "$root\hub\$c.cs" }
+    foreach ($c in 'Model', 'Os', 'Installed', 'Runner', 'Store', 'Hub') { $o += "$root\hub\$c.cs" }
     Build ($o + "$PSScriptRoot\Tests.cs")
     # the groups do not touch each other, so they run side by side
     $runs = foreach ($g in 'Files', 'Switching', 'Updates', 'Faults', 'Parts', 'Moving', 'Hub') {

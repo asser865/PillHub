@@ -28,6 +28,18 @@ static class Shots
         var m = w.GetType().GetMethod("Go", All);
         m.Invoke(w, new[] { Enum.ToObject(m.GetParameters()[0].ParameterType, place) });
     }
+    static void Small(SetupWindow w, string problem, string file)
+    {
+        w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -5000; w.ShowInTaskbar = w.ShowActivated = false;
+        ((Border)Get(w, "stage")).Background = new LinearGradientBrush(Color.FromRgb(0x2B, 0x5C, 0x7A), Color.FromRgb(0xC9, 0x8F, 0x6B), 75);
+        Look.Put(w.Resources, true, Color.FromRgb(0x00, 0xB7, 0xC3));
+        if (problem != null) { var t = (TextBlock)Get(w, "problem"); t.Text = problem; t.Visibility = Visibility.Visible; }
+        w.Show(); w.UpdateLayout();
+        w.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(delegate { }));
+        Save(w, file);
+        w.Close();
+    }
+
     [STAThread] static void Main(string[] a)
     {
         string root = a[0], to = a[1];
@@ -72,6 +84,13 @@ static class Shots
         // nothing installed, nothing offered
         hub.Widgets = new List<Widget>(); hub.Offers = new List<Offer>(); hub.HubOffer = null;
         w.Refresh(); Save(w, to + "\\no-pills.png");
+
+        // the installer, and removing
+        var pills = new List<byte[]>();
+        foreach (var file in Directory.GetFiles(Path.Combine(root, "widgets"), "preview*.png", SearchOption.AllDirectories)) pills.Add(File.ReadAllBytes(file));
+        Small(SetupWindow.ToInstall(null, new Version(1, 2, 0), true, pills), null, to + "\\install.png");
+        Small(SetupWindow.ToInstall(new Version(1, 2, 0), new Version(1, 3, 0), false, pills), "PulsePill is still running. Close it, then try again.", to + "\\install-problem.png");
+        Small(SetupWindow.ToRemove(pills), null, to + "\\remove.png");
         w.Close();
         hub.End(false);
     }

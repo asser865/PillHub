@@ -1,5 +1,6 @@
 # Builds Pill Hub and its pills with the C# compiler that ships with Windows. Nothing has to be installed.
-#   .\build.ps1              everything, into dist\PillHub (ready to run) and dist\PillHub.zip (to share)
+#   .\build.ps1              everything: dist\PillHub-Setup.exe (installs with one click), dist\PillHub.zip (the same without
+#                            installing) and dist\PillHub (ready to run)
 #   .\build.ps1 -Only pulse  one pill, into dist\packages\pulse-<version>.pill
 param([string]$Only)
 $ErrorActionPreference = 'Stop'
@@ -18,10 +19,11 @@ function Invoke-Compiler([string[]]$options) {
 }
 
 # The version is kept in one place, widget.json, and also written into the program unless its source has its own.
-function Get-VersionSource([string]$version, [string]$name, [string]$work) {
+# Name, purpose and maker are what Windows and antivirus programs show about a program.
+function Get-VersionSource([string]$version, [string]$name, [string]$work, [string]$about) {
     $file = Join-Path $work 'version.cs'
     $four = ($version.Split('.') + '0', '0', '0')[0..3] -join '.'
-    Set-Content -LiteralPath $file -Encoding UTF8 -Value "[assembly: System.Reflection.AssemblyVersion(`"$four`")]`r`n[assembly: System.Reflection.AssemblyFileVersion(`"$four`")]`r`n[assembly: System.Reflection.AssemblyTitle(`"$name`")]`r`n[assembly: System.Reflection.AssemblyProduct(`"$name`")]"
+    Set-Content -LiteralPath $file -Encoding UTF8 -Value "[assembly: System.Reflection.AssemblyVersion(`"$four`")]`r`n[assembly: System.Reflection.AssemblyFileVersion(`"$four`")]`r`n[assembly: System.Reflection.AssemblyTitle(`"$name`")]`r`n[assembly: System.Reflection.AssemblyProduct(`"$name`")]`r`n[assembly: System.Reflection.AssemblyCompany(`"asser865`")]`r`n[assembly: System.Reflection.AssemblyCopyright(`"asser865, github.com/asser865/PillHub`")]`r`n[assembly: System.Reflection.AssemblyDescription($(ConvertTo-Json $about -Compress))]"
     return $file
 }
 
@@ -62,7 +64,7 @@ function Build-Widget([string]$source, [string]$target) {
         # the shared part that places a pill on the bar, for every program that shows one
         if ($how.sdk -or $how.bar) { foreach ($c in Get-ChildItem "$here\shared" -Filter *.cs) { $o += $c.FullName } }
         foreach ($name in $how.shared) { $o += "$here\shared\$name" } # or only some files of it
-        if (-not ($code | Select-String -Pattern 'assembly:\s*AssemblyVersion' -Quiet)) { $o += Get-VersionSource $info.version $info.name $work }
+        if (-not ($code | Select-String -Pattern 'assembly:\s*AssemblyVersion' -Quiet)) { $o += Get-VersionSource $info.version $info.name $work $info.description }
         Invoke-Compiler $o
     } finally { Remove-Item -LiteralPath $work -Recurse -Force }
 
@@ -110,7 +112,7 @@ $work = New-Item -ItemType Directory (Join-Path $dist 'work')
 $o = @("/out:$app\PillHub.exe", "/win32icon:$here\hub\hub.ico", "/resource:$here\hub\hub.ico,hub.ico", "/resource:$here\hub\Theme.xaml,Theme.xaml", "/win32manifest:$here\hub\app.manifest")
 foreach ($r in 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll') { $o += "/r:$fw\$r" }
 foreach ($c in Get-ChildItem "$here\hub" -Filter *.cs) { $o += $c.FullName }
-$o += Get-VersionSource $version 'Pill Hub' $work.FullName
+$o += Get-VersionSource $version 'Pill Hub' $work.FullName 'Your taskbar pills in one place'
 Invoke-Compiler $o
 Add-LightConfig "$app\PillHub.exe"
 Write-Host ("  {0,-14} {1}" -f 'Pill Hub', $version)
@@ -119,11 +121,20 @@ foreach ($w in Get-ChildItem "$here\widgets" -Directory) {
     Publish-Package $w.Name
     Copy-Item "$dist\work\$($w.Name)" "$app\widgets\$($w.Name)" -Recurse
 }
-Remove-Item "$dist\work" -Recurse -Force
 
 # the ZIP holds one folder, so that extracting it makes no mess
 $pack = New-Item -ItemType Directory (Join-Path $dist 'zip')
 Copy-Item $app $pack -Recurse
 New-Zip $pack.FullName (Join-Path $dist 'PillHub.zip')
 Remove-Item $pack -Recurse -Force
-Write-Host "Ready: $app\PillHub.exe, and $dist\PillHub.zip to share"
+
+# The installer is one file with the same contents. It shares its window and its code with the hub.
+$inside = "$dist\work\app.zip"
+New-Zip $app $inside
+$o = @("/out:$dist\PillHub-Setup.exe", "/win32icon:$here\hub\hub.ico", "/resource:$here\hub\hub.ico,hub.ico", "/resource:$here\hub\Theme.xaml,Theme.xaml", "/resource:$inside,app.zip", "/win32manifest:$here\hub\app.manifest")
+foreach ($r in 'System.Core.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.Xaml.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll') { $o += "/r:$fw\$r" }
+foreach ($c in 'hub\Installed.cs', 'hub\Model.cs', 'hub\Os.cs', 'hub\Look.cs', 'hub\SetupWindow.cs', 'setup\Setup.cs') { $o += "$here\$c" }
+$o += Get-VersionSource $version 'Pill Hub Setup' $work.FullName 'Installs Pill Hub, your taskbar pills in one place'
+Invoke-Compiler $o
+Remove-Item "$dist\work" -Recurse -Force
+Write-Host "Ready: $dist\PillHub-Setup.exe and $dist\PillHub.zip to share, $app\PillHub.exe to try"

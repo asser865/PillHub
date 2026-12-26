@@ -2,10 +2,13 @@
 $root = Split-Path $PSScriptRoot
 & "$root\build.ps1"
 $log = (New-Item -ItemType Directory (Join-Path $env:TEMP ('PillHubAll-' + [guid]::NewGuid().ToString('N')))).FullName
-$runs = foreach ($t in 'test', 'live', 'release', 'phonesend\test', 'bar\test') {
+$runs = foreach ($t in 'test', 'live', 'release', 'phonesend\test', 'bar\test', 'setup') {
+    # both start PulsePill, and one would take the other's for a copy outside the hub
+    if ($t -eq 'setup') { [void]$live.WaitForExit(200000) }
     $out = Join-Path $log ($t.Replace('\', '-') + '.txt')
     $p = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\$t.ps1`"" -NoNewWindow -PassThru -RedirectStandardOutput $out
     $null = $p.Handle # or its exit code is lost
+    if ($t -eq 'live') { $live = $p }
     [pscustomobject]@{ Name = $t; P = $p; Out = $out }
 }
 $bad = 0

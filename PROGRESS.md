@@ -4,7 +4,7 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 
 ## Now
 
-- **Current step:** none. Version 1.1.0 is published.
+- **Current step:** none. Version 1.2.0 is published.
 - **Last finished:** 9. The repository is public, and the downloads are in its release `store`.
 - **Next action:** the open boxes below, after the user has moved the other pills in.
 - **Waiting for the user:** D2, the licence, in [BUILD_PLAN.md](BUILD_PLAN.md#3-what-you-still-need-to-decide), agreement with the new window, and a day or two of use.
@@ -38,7 +38,8 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 
 | Part | Status |
 | --- | --- |
-| Hub 1.1.0: window, tray icon, updates | Done |
+| Hub 1.2.0: window, tray icon, updates | Done |
+| Installer `PillHub-Setup.exe`, and removing | Done |
 | Interlude 1.2.0, NetSpeedPill 1.2.0, PhoneSend 2.2.0, PulsePill 1.3.0 | Done |
 | Shared engine for places, and the kit for new pills | Done |
 | Online list and downloads | Published on 26 December 2026 |
@@ -62,6 +63,17 @@ Check: `tests\bar\test.ps1`, on a pretend taskbar and a pretend dock on a hidden
 
 - [x] Contrast at least 4.5:1 on even and 3:1 on busy backgrounds. Check: `tests\bar\Readable.cs`
 - [x] Looked at on the user's own see-through taskbar
+
+### Installer
+
+Check: `tests\setup.ps1`, in a trial folder.
+
+- [x] One click installs and opens the hub, without administrator rights
+- [x] Over an older copy: settings, removed pills and newer pills stay as they are
+- [x] Removing leaves no program and no entry, and keeps settings unless told otherwise
+- [x] Bitdefender on this PC calls every file clean. Check: `tools\ask-antivirus.ps1`
+- [ ] Installed in the usual place on a real PC
+- [ ] SmartScreen and other antivirus programs. Without a signature a warning is to be expected at first, see D3
 
 ### Dock look
 
@@ -107,6 +119,7 @@ Check: `tests\bar\test.ps1`, on a pretend taskbar and a pretend dock on a hidden
 | 25 Dec 2026 | The window shows the user's own taskbar and takes its colours from Windows | It fits every desktop, and shows the answer first |
 | 25 Dec 2026 | The hub starts itself afresh when its window closes | Gives back about 50 MB |
 | 25 Dec 2026 | One repository for source and downloads | "i need 1 github repo for the hub" |
+| 26 Dec 2026 | An installer of our own, in one file, exchanged only with a new hub version | The user wants one click and no warnings. Each new unsigned file starts without a reputation |
 | 26 Dec 2026 | The repository is public and 1.1.0 is published | The user's yes: "Publish it" |
 | 25 Dec 2026 | The dock look is frozen as pictures in `design\dock` | "make sure u dont delete the design for the widgets for the rusty files dock" |
 

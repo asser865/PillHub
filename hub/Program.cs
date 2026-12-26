@@ -22,8 +22,8 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        string root = null, catalog = null, open = null, pill = null;
-        bool background = false;
+        string root = null, catalog = null, open = null, pill = null, trial = null;
+        bool background = false, uninstall = false, quiet = false;
         int after = 0;
         for (int i = 0; i < args.Length; i++)
         {
@@ -32,6 +32,9 @@ static class Program
             else if (args[i] == "--after" && next != null) { int.TryParse(next, out after); i++; }
             else if (args[i] == "--root" && next != null) { root = next; i++; }       // for trying things out
             else if (args[i] == "--catalog" && next != null) { catalog = next; i++; } // the same
+            else if (args[i] == "--trial" && next != null) { trial = next; i++; }     // the same, for an installed copy
+            else if (args[i] == "--uninstall") uninstall = true;
+            else if (args[i] == "--quiet") quiet = true;
             else if (args[i] == "--show" && next != null) { pill = next; i++; } // open the window at this pill
             else if (args[i].EndsWith(".pill", StringComparison.OrdinalIgnoreCase)) open = Path.GetFullPath(args[i]);
         }
@@ -41,6 +44,8 @@ static class Program
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); // only allowed before the first control
         string exe = Assembly.GetExecutingAssembly().Location;
         root = root ?? Path.GetDirectoryName(exe);
+        var site = Site.At(trial);
+        if (uninstall) return Uninstall(site, root, quiet);
 
         using (var before = Os.Watched.Open(after)) // the copy that this one follows
             if (before != null) before.Ended(20000);
@@ -51,10 +56,12 @@ static class Program
             return 1;
         }
 
-        var hub = new Hub(root, exe) { CatalogUrl = catalog ?? Catalog };
+        var hub = new Hub(root, exe) { CatalogUrl = catalog ?? Catalog, Site = site };
+        if (trial != null) hub.RunKey = site.RunKey;
         bool first;
         using (new Mutex(true, @"Local\PillHub." + hub.Key, out first))
         using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\PillHub.Show." + hub.Key))
+        using (var quit = Installed.QuitSign(root))
         {
             if (pill != null) hub.AskToShow(pill);
             if (!first)
@@ -63,10 +70,39 @@ static class Program
                 show.Set();
                 return 0;
             }
-            string same = "--root \"" + root + "\"" + (catalog == null ? "" : " --catalog \"" + catalog + "\"");
+            string same = "--root \"" + root + "\"" + (catalog == null ? "" : " --catalog \"" + catalog + "\"") + site.Args;
             hub.SameArgs = same;
-            new App(hub, show, same).Run(!background, open);
+            new App(hub, show, quit, same).Run(!background, open);
         }
+        return 0;
+    }
+
+    // asked for by Windows' own list of apps
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Uninstall(Site site, string root, bool quiet)
+    {
+        if (!Installed.IsHere(site, root))
+        {
+            if (!quiet) MessageBox.Show("This copy of Pill Hub was not installed, only put in a folder. Choose \"Quit and close all pills\" at its icon by the clock, then delete the folder:\n" + root, "Pill Hub", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 1;
+        }
+        if (quiet)
+            try { Installed.TakeAway(site, false); return 0; }
+            catch (HubException) { return 1; }
+            catch (IOException) { return 1; }
+            catch (UnauthorizedAccessException) { return 1; }
+
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        var pictures = new List<byte[]>();
+        string widgets = Path.Combine(root, "widgets");
+        if (Directory.Exists(widgets))
+            foreach (var file in Directory.GetFiles(widgets, "preview*.png", SearchOption.AllDirectories)) pictures.Add(File.ReadAllBytes(file));
+        var w = SetupWindow.ToRemove(pictures);
+        w.Asked += delegate(bool settingsToo)
+        {
+            w.Work("Removing", delegate { Installed.TakeAway(site, settingsToo); }, delegate { w.Finish("Pill Hub is removed", settingsToo ? "Your settings and history are deleted too." : "Your settings and history are still here, for the next time."); });
+        };
+        new System.Windows.Application().Run(w);
         return 0;
     }
 
@@ -90,7 +126,7 @@ static class Program
 class App
 {
     readonly Hub hub;
-    readonly EventWaitHandle show;
+    readonly EventWaitHandle show, quit;
     readonly string sameArgs;
     readonly Control main = new Control(); // brings calls from other threads to this one
     readonly NotifyIcon icon = new NotifyIcon();
@@ -98,10 +134,11 @@ class App
     bool wantWindow, quitting, again;
     object window;
 
-    public App(Hub hub, EventWaitHandle show, string sameArgs)
+    public App(Hub hub, EventWaitHandle show, EventWaitHandle quit, string sameArgs)
     {
         this.hub = hub;
         this.show = show;
+        this.quit = quit;
         this.sameArgs = sameArgs;
     }
 
@@ -129,6 +166,7 @@ class App
         hub.Notice += delegate(string title, string text) { OnMain(delegate { icon.ShowBalloonTip(8000, title, text, ToolTipIcon.None); }); };
         hub.Replaced += delegate { OnMain(delegate { Leave(true); }); };
         var ear = ThreadPool.RegisterWaitForSingleObject(show, delegate { OnMain(OpenWindow); }, null, -1, false);
+        var end = ThreadPool.RegisterWaitForSingleObject(quit, delegate { OnMain(delegate { Leave(false); }); }, null, -1, true); // the installer asks
         SystemEvents.SessionEnding += delegate { hub.SigningOut(); };
         hub.Begin();
 
@@ -142,6 +180,7 @@ class App
         }
 
         ear.Unregister(null);
+        end.Unregister(null);
         icon.Visible = false;
         icon.Dispose();
         hub.End(quitting && !again);

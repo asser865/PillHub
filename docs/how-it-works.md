@@ -16,7 +16,8 @@ In the background it is only an icon by the clock. The window needs WPF, which i
 | File | What it does |
 | --- | --- |
 | `Program.cs` | Start, tray icon and menu |
-| `Hub.cs`, `Runner.cs`, `Store.cs` | The pills and their processes; updates and packages |
+| `Hub.cs`, `Runner.cs`, `Store.cs`, `Os.cs` | The pills and their processes; updates and packages; what is asked of Windows |
+| `Installed.cs`, `SetupWindow.cs` | Installing and removing, and the small window for both. The installer in `setup` is made of the same files |
 | `Model.cs` | Reading `widget.json`, settings files and `hub.json` |
 | `OnBar.cs` | Where the pills lie now; Lock all |
 | `Window.cs`, `Pages.cs` | The window and its pages |
@@ -25,6 +26,10 @@ In the background it is only an icon by the clock. The window needs WPF, which i
 When a setting changes, the hub stops the pill, writes the pill's file and starts it again.
 
 What a pill is told in its environment: `PILLHUB=1`, `PILLHUB_QUIT` (the event that asks it to close), `PILLHUB_EXE` and `PILLHUB_ARGS` (to open its settings page).
+
+## Installing
+
+`PillHub-Setup.exe` holds the same files as the ZIP. It puts them in `%LOCALAPPDATA%\Programs\PillHub`, adds a shortcut to the start menu and an entry to Windows' list of apps, and starts the hub. It downloads nothing. Installing over an older copy closes the hub and its pills first, exchanges only programs, and leaves out pills that were removed or are newer already. Uninstalling runs `PillHub.exe --uninstall`.
 
 ## Where a pill lies
 

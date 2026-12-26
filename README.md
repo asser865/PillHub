@@ -18,13 +18,17 @@ They work on the taskbar of Windows 10 and 11, also when it is see-through, and 
 
 ## Install
 
-1. Download [PillHub.zip](https://github.com/asser865/PillHub/releases/download/store/PillHub.zip).
-2. Right-click it, choose **Extract All**, and put the folder somewhere it can stay, such as Documents.
-3. Start **PillHub.exe** in that folder.
+**[Download PillHub-Setup.exe](https://github.com/asser865/PillHub/releases/download/store/PillHub-Setup.exe)**, open it, and click **Install**. That is all: it needs no administrator rights and nothing else to be installed.
 
-It needs Windows 10 or 11 and nothing else. The programs are not signed, so Windows or an antivirus may stop them the first time. If you trust them, choose **More info**, then **Run anyway**, or allow the folder in the antivirus.
+![The installer: one switch and one button](design/screens/install.png)
 
-To remove it, switch off **Start with Windows** in Hub settings, right-click the icon by the clock, choose **Quit and close all pills**, and delete the folder.
+**If Windows says "Windows protected your PC":** the installer has no paid signature, so Windows does not know it yet. Choose **More info**, then **Run anyway** if you trust it. Some Windows 11 PCs have Smart App Control, which can block programs without a signature altogether.
+
+**To remove it:** Windows **Settings**, **Apps**, **Pill Hub**, **Uninstall**. Your settings and history stay unless you choose to delete them too.
+
+**Without installing:** extract [PillHub.zip](https://github.com/asser865/PillHub/releases/download/store/PillHub.zip) into a folder of your own and start **PillHub.exe** there.
+
+Pill Hub is tested on Windows 10. It is made for Windows 11 too, but not tested there yet.
 
 ## Use
 
@@ -58,13 +62,14 @@ Nothing has to be installed: the C# compiler that comes with Windows does it.
 .\tests\all.ps1
 ```
 
-The first makes `dist\PillHub` and `dist\PillHub.zip`. The second also runs every test, in about a minute.
+The first makes `dist\PillHub-Setup.exe`, `dist\PillHub.zip` and `dist\PillHub`. The second also runs every test, in about a minute.
 
 ## What is where
 
 | Folder or file | What it holds |
 | --- | --- |
 | [hub](hub/) | The app: window, tray icon, starting and updating pills |
+| [setup](setup/) | The installer |
 | [widgets](widgets/) | One folder for each pill |
 | [shared](shared/) | What every pill uses: its place on the bar, reading the bar's colour, the link to the hub |
 | [sdk](sdk/) | The kit for new pills, and the template they start from |

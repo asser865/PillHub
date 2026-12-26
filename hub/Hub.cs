@@ -13,6 +13,7 @@ partial class Hub
 {
     public readonly string Root, Exe, Key;
     public readonly Config Config;
+    public Site Site = Site.At(null); // where the installer would have put it
     public string SameArgs = ""; // how this copy was started, for one that is to find it
     public volatile List<Widget> Widgets = new List<Widget>(); // replaced as a whole, never changed in place
     public event Action Changed;                               // raised on the worker
@@ -30,8 +31,7 @@ partial class Hub
     {
         Root = Path.GetFullPath(root).TrimEnd('\\');
         Exe = exe;
-        using (var sha = SHA256.Create())
-            Key = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Root.ToLowerInvariant())), 0, 6).Replace("-", "");
+        Key = Installed.KeyOf(Root);
         Log.File = Path.Combine(Root, "log.txt");
         Config = new Config(Path.Combine(Root, "hub.json"));
         Config.Load();
@@ -93,6 +93,7 @@ partial class Hub
         Do(delegate
         {
             CleanUp();
+            Installed.NoteVersion(Site, Root, Version);
             ReadWidgets();
             LoadCachedCatalog();
             Tell();
@@ -272,7 +273,7 @@ partial class Hub
         set
         {
             using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
-                if (value) key.SetValue(RunName, "\"" + Exe + "\" --background");
+                if (value) key.SetValue(RunName, "\"" + Exe + "\" --background" + Site.Args);
                 else key.DeleteValue(RunName, false);
             // Task Manager keeps an off switch of its own
             using (var approved = Registry.CurrentUser.OpenSubKey(RunKey.Replace(@"CurrentVersion\Run", @"CurrentVersion\Explorer\StartupApproved\Run"), true))

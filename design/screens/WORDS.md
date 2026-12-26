@@ -1,6 +1,6 @@
 # Every word in the window
 
-Taken from the source of version 1.1.0 on 25 December 2026. `…` stands for a name, a number or a time. The names, descriptions and settings of the pills are in each `widgets\<id>\widget.json`.
+Taken from the source of version 1.2.0 on 26 December 2026. `…` stands for a name, a number or a time. The names, descriptions and settings of the pills are in each `widgets\<id>\widget.json`.
 
 ## Along the top
 
@@ -85,6 +85,32 @@ What can be wrong:
 > Open Pill Hub | Install 1 update | Install … updates | Quit and close all pills
 >
 > An update is ready | … updates are ready | Click to install.
+
+## The installer
+
+> Install Pill Hub | Small, light pills for your Windows taskbar. Switch on the ones you like, drag them into place and lock them there. | **Install** | Installing, …%
+>
+> Update Pill Hub to … | Install Pill Hub again | You have version …. Your pills, settings and history stay as they are. | **Update** | **Install again**
+>
+> Start with Windows | Your pills are there when you sign in. You can change it later in Hub settings.
+>
+> Pill Hub is already newer | You have version …, and this installer brings …. Your version stays. | **Cancel** | **Open Pill Hub**
+
+What can go wrong:
+
+> … is still running. Close it, then try again.
+>
+> Your antivirus took away …, so nothing was installed.
+>
+> The installer is damaged. Download it again.
+
+## Removing it
+
+> Remove Pill Hub? | Your pills close, and the programs are deleted from this PC. If you install Pill Hub again, your settings and history are back. | **Cancel** | **Remove**
+>
+> Delete my settings and history too | They cannot be brought back. What PhoneSend and Interlude keep elsewhere on this PC stays.
+>
+> Pill Hub is removed | Your settings and history are still here, for the next time. | Your settings and history are deleted too. | **Close**
 
 ## Every pill's right-click menu
 

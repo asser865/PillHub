@@ -1,5 +1,10 @@
 # Changelog
 
+## Pill Hub 1.2.0 (26 December 2026)
+
+- **PillHub-Setup.exe:** one file that installs Pill Hub with one click, without administrator rights.
+- Pill Hub is in the start menu and in Windows' list of apps, and can be uninstalled there. Settings and history stay unless you choose otherwise.
+
 ## Pill Hub 1.1.0 (26 December 2026)
 
 **The hub**
