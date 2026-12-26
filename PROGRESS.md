@@ -6,7 +6,7 @@ Rules for using this file are in [CLAUDE.md](CLAUDE.md). Tick a box only after s
 
 - **Current step:** none. Version 1.2.0 is published.
 - **Last finished:** 9. The repository is public, and the downloads are in its release `store`.
-- **Next action:** the open boxes below, after the user has moved the other pills in.
+- **Next action:** the open boxes below.
 - **Waiting for the user:** D2, the licence, in [BUILD_PLAN.md](BUILD_PLAN.md#3-what-you-still-need-to-decide), agreement with the new window, and a day or two of use.
 - **What was checked, and where:** see the boxes below.
 - **Last updated:** 26 December 2026
@@ -72,7 +72,7 @@ Check: `tests\setup.ps1`, in a trial folder.
 - [x] Over an older copy: settings, removed pills and newer pills stay as they are
 - [x] Removing leaves no program and no entry, and keeps settings unless told otherwise
 - [x] Bitdefender on this PC calls every file clean. Check: `tools\ask-antivirus.ps1`
-- [ ] Installed in the usual place on a real PC
+- [x] Installed in the usual place on a real PC, by the user, and three pills moved in
 - [ ] SmartScreen and other antivirus programs. Without a signature a warning is to be expected at first, see D3
 
 ### Dock look
