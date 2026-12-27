@@ -287,7 +287,7 @@ static class StackTest
         held.Place.Drop(); held.Find(); Pump(300); All();
         True(Seen() == 3 && held.Place.Stack == 0, "and it only moves");
 
-        // ---- double-click and drag takes one out ----
+        // ---- by hand, and let go of ----
         held.Place.Grab(20);
         int over = onto.Place.X + onto.Width / 2 - held.Width / 2;
         held.Place.Drag(20 + over - held.Place.X, 4); Pump(900);
@@ -307,24 +307,53 @@ static class StackTest
         BarPlace.ButtonIsDown = button;
         All();
 
-        held.Place.Grab(20); // one press, held and dragged
-        True(!held.Place.Twice, "one press after a drag is not a double-click");
+        held.Place.Grab(20); // pressed and dragged at once
         held.Place.Drag(20 - 60, 4); Pump(100);
         True(held.Place.Stack != 0 && held.Place.Stack == onto.Place.Stack, "a plain drag takes the stack along");
         held.Place.Drop(); held.Find(); Pump(300); All(); All();
-        Pump(700);
-        held.Place.Grab(20); Pump(30); held.Place.Drop(); // a click
-        held.Place.Grab(20); // and at once again, held this time
-        True(held.Place.Twice, "the second press of a double-click is known");
-        True(held.Place.Stack != 0, "and nothing happens until it is dragged");
+
+        // ---- held still, it comes out ----
+        var pointer = BarPlace.Pointer;
+        var pointed = new BarApi.Spot { X = 500, Y = 10 };
+        int holdFor = BarPlace.HoldFor, lifts = 0;
+        BarPlace.HoldFor = 200;
+        BarPlace.Pointer = delegate { return pointed; };
+        BarPlace.ButtonIsDown = delegate { return down; };
+        held.Place.Lifted = delegate { lifts++; };
+        down = true; held.Place.Grab(20); down = false; Pump(500);
+        True(lifts == 0 && held.Place.Stack != 0, "a click takes nothing out");
+        down = true; held.Place.Grab(20); pointed.X += 200; Pump(500);
+        True(lifts == 0 && held.Place.Stack != 0, "nor does a press when the pointer has gone elsewhere");
+        held.Place.Grab(20); Pump(500);
+        True(lifts == 1 && held.Place.Held && held.Place.Stack == 0, "held still, it comes out and is in the hand");
+        var lifted = Get<BarPart>(held.Place, "outline");
+        if (args.Length > 0 && lifted != null && drawn.ContainsKey(lifted))
+        {
+            var ring = drawn[lifted].Value;
+            using (var picture = new Bitmap(ring.Width + 40, High + 10))
+            {
+                using (var g = Graphics.FromImage(picture))
+                using (var inHand = held.Place.Face(false))
+                {
+                    g.Clear(Color.FromArgb(31, 34, 44));
+                    g.DrawImage(ring, 20, 7, ring.Width, ring.Height);
+                    g.DrawImage(inHand, 22, 7, inHand.Width, inHand.Height);
+                }
+                picture.Save(System.IO.Path.Combine(args[0], "stack-lifted.png"));
+            }
+        }
+        onto.Find(); Pump(200);
+        True(!onto.Place.Behind && onto.Place.Stack == 0, "the one it leaves is seen at once");
         int free = onto.Place.X - held.Width - 60;
         held.Place.Drag(20 + free - held.Place.X, 4); Pump(100);
         held.Place.Drag(20 + free - held.Place.X, 4); Pump(400);
-        True(held.Place.Stack == 0 && held.Place.X == free, "dragged, it comes out and follows the hand: " + held.Place.X + " for " + free);
-        onto.Find(); Pump(200);
-        True(!onto.Place.Behind && onto.Place.Stack == 0, "the one it leaves is seen at once");
-        held.Place.Drop(); held.Find(); Pump(300); All(); All();
+        True(held.Place.X == free, "and follows the hand: " + held.Place.X + " for " + free);
+        down = false; held.Place.Drop(); held.Find(); Pump(300); All(); All();
         True(Seen() == 3 && held.Place.Sharing == 1 && onto.Place.Sharing == 1, "let go, each has its own place: " + Seen());
+        BarPlace.HoldFor = holdFor;
+        BarPlace.Pointer = pointer;
+        BarPlace.ButtonIsDown = button;
+        held.Place.Lifted = null;
 
         // ---- one leaves ----
         Wide(850); All();

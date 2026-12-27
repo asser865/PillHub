@@ -1,7 +1,7 @@
 {
   "id": "netspeed",
   "name": "NetSpeedPill",
-  "version": "1.7.1", "notes": "A data limit by day, week or month, a limit for each app, its own sound for the prayer, and less work for your PC",
+  "version": "1.7.2", "notes": "A data limit by day, week or month, a limit for each app, its own sound for the prayer, and less work for your PC",
   "author": "asser865",
   "description": "Internet speed, data use and prayer times on the taskbar.",
   "exe": "NetSpeedPill.exe",

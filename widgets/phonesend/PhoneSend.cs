@@ -34,7 +34,7 @@ using IDataObject = System.Windows.Forms.IDataObject;
 [assembly: AssemblyTitle("PhoneSend")]
 [assembly: AssemblyProduct("PhoneSend")]
 [assembly: AssemblyDescription("Moves text, images and files between this PC and your phone through your own Telegram bot")]
-[assembly: AssemblyVersion("2.5.1.0")]
+[assembly: AssemblyVersion("2.5.2.0")]
 // Without this line the program would use SSL3/TLS 1.0 and could not connect to Telegram.
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: InternalsVisibleTo("PhoneSendTests")]
@@ -4548,7 +4548,6 @@ namespace PhoneSend
         private readonly BarPlace spot; // where along the bar, and whether it is locked there
         private volatile bool canMove, canReset;
         private bool isPressed, hasMoved, wasShown;
-        public Action SecondPress; // of a double-click on a shared place
         private readonly BarTone tone = new BarTone();
         private double progress = -1;
         private PillMood? momentary;
@@ -4567,6 +4566,12 @@ namespace PhoneSend
             spot.Open = delegate { return BarMenu.Current != null || BarPlace.OwnWindowInFront(); };
             spot.Face = OnCard;
             spot.LetGo = EndMove;
+            spot.Lifted = delegate
+            {
+                hasMoved = true; // let go now, it is put down and not clicked
+                HideTip();
+                if (window != null) window.Cursor = Cursors.SizeWE;
+            };
             spot.LightBar = delegate { return style.LightBar(tone.Light); };
             thread = new Thread(Run);
             thread.IsBackground = true;
@@ -4955,10 +4960,7 @@ namespace PhoneSend
             HideTip();
             hasMoved = false;
             isPressed = e.Button == MouseButtons.Left;
-            if (!isPressed) return;
-            spot.Grab(e.X);
-            // the second press of a double-click may drag: the window goes first, or its going takes the mouse away
-            if (spot.Twice && spot.Sharing > 1 && SecondPress != null) SecondPress();
+            if (isPressed) spot.Grab(e.X);
         }
 
         private void OnMouseMove(object source, MouseEventArgs e)
@@ -5481,10 +5483,6 @@ namespace PhoneSend
             place.Turn = (int)settings.GetOption(TurnOption, 0);
             place.Quiet = settings.GetOption(QuietOption, 0) != 0;
             pill = new Pill(this, place, appearance);
-            pill.SecondPress = delegate
-            {
-                OnMainThread(delegate { if (mainWindow != null && mainWindow.IsOpen) mainWindow.Dismiss(); });
-            };
             pill.Start();
             pill.ShowConnection(connection);
         }

@@ -75,7 +75,6 @@ abstract class DockPill : Layer
     int slot;              // the pill's width: it only grows, so what lies beside it stays still
 
     bool dragging, moved, tracking, rested; // rested: the tip had its turn
-    bool secondPress; // of a double-click on a shared place: it counts when let go, unless the pill was dragged
     bool clickWaits; // a click that has not been acted on yet, for it may become a double click
     int clickClosed; // the panel the last click has closed
     protected BarMenu menu;
@@ -97,6 +96,14 @@ abstract class DockPill : Layer
         place.DockStart = place.TaskbarStart = left;
         place.Changed = SavePosition;
         place.LetGo = LetGo;
+        place.Lifted = delegate
+        {
+            moved = true; // let go now, it is put down and not clicked
+            clickWaits = false;
+            Native.KillTimer(Handle, (IntPtr)ClickTimer);
+            Native.SetCursor(Native.LoadCursor(IntPtr.Zero, 32644));
+            if (onTaskbar) Render();
+        };
         place.Look = Settle;
         place.Open = delegate { return menu != null || PanelRunning; };
         place.Face = OnCard;
@@ -987,7 +994,7 @@ abstract class DockPill : Layer
         if (tip != null) tip.Hide();
         place.Grab(x);
         dragging = true;
-        moved = secondPress = false;
+        moved = false;
         // On the Windows taskbar the press takes the focus from an open panel, which closes it: often before this pill
         // hears of the press, and always before the button is up. The click still means that panel.
         pressedOn = PanelRunning ? PanelShown : Now - panelLeftAt < 0.2 ? panelLeft : Panels.None;
@@ -1012,7 +1019,7 @@ abstract class DockPill : Layer
     void LetGo()
     {
         if (moved) { EndDrag(); return; }
-        dragging = secondPress = false;
+        dragging = false;
         Native.ReleaseCapture();
     }
 
@@ -1023,14 +1030,13 @@ abstract class DockPill : Layer
         Native.ReleaseCapture();
         if (moved)
         {
-            moved = secondPress = false;
+            moved = false;
             place.Drop();
             Settle();
             if (onTaskbar) Render();
             return;
         }
         if (tip != null) tip.Hide();
-        if (secondPress) { secondPress = false; DoubleClicked(clickClosed); return; }
         clickClosed = PanelRunning ? PanelShown : pressedOn;
         if (clickClosed != Panels.None)
         {
@@ -1227,9 +1233,7 @@ abstract class DockPill : Layer
             case 0x203:
                 clickWaits = false;
                 Native.KillTimer(Handle, (IntPtr)ClickTimer);
-                // on a shared place the second press may also drag this pill out: it counts as a double-click when let go
-                if (place.Sharing > 1) { StartDrag(At(l).X); secondPress = true; }
-                else DoubleClicked(clickClosed);
+                DoubleClicked(clickClosed);
                 return true;
             case 0x200:
                 if (dragging && (w.ToInt64() & 1) == 0) LetGo(); // let go without a word

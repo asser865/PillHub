@@ -1,4 +1,5 @@
 # Publishes updates and new pills. Everyone who has Pill Hub sees them there and installs them with one click.
+# GitHub runs it by itself at each push to main: .github\workflows\publish.yml
 #   .\publish.ps1 pulse 1.3.0 "Shows the temperature too"   raise one pill's version, say what is new, and publish
 #   .\publish.ps1 hub 1.1.0 "New look"                      the same for Pill Hub itself
 #   .\publish.ps1                                           publish everything whose version is higher than online

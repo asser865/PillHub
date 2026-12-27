@@ -20,8 +20,6 @@ Small useful pills on your Windows taskbar, all in one app. Switch each one on o
 
 ## Install
 
-> **Version 1.5.1 is not out yet.** The download still gives an older version, without some of what you read here.
-
 1. **[Download PillHub-Setup.exe](https://github.com/asser865/PillHub/releases/download/store/PillHub-Setup.exe)**
 2. Open it and click **Install**. It needs no administrator rights and nothing else.
 
@@ -52,7 +50,7 @@ A short tour opens. Turn on the switch of each pill you want, and it appears on 
 | Move a pill | Drag it left or right |
 | Make two pills share a place | Drag one onto the middle of the other and hold until a ring shows |
 | Change between them | Turn the mouse wheel, or click the two dots |
-| Take one out again | Double-click it, keep holding and drag |
+| Take one out again | Press and hold it until it lifts, then drag |
 | Keep a pill where it is | Right-click it, **Lock position** |
 | Change how pills look | **Appearance** in the Pill Hub window |
 | See the tour again | **Hub settings** |

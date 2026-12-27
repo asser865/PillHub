@@ -1,7 +1,7 @@
 {
   "id": "phonesend",
   "name": "PhoneSend",
-  "version": "2.5.1", "notes": "A right-click opens PhoneSend's own menu, and its icon beside the clock is there only without the pill",
+  "version": "2.5.2", "notes": "A right-click opens PhoneSend's own menu, and its icon beside the clock is there only without the pill",
   "author": "asser865",
   "description": "Sends text, photos and files between this PC and your phone, without a cable. They go through a Telegram bot that belongs only to you.",
   "uses": [

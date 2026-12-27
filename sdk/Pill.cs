@@ -561,7 +561,7 @@ sealed class PillWindow : PillLayer
     IntPtr bar;       // the Windows taskbar, when the pill is on it
     bool inside;      // it lives inside that, and not on top
     readonly BarTone tone = new BarTone();
-    bool over, down, dragged, stopped, closedIt; // closedIt: this press closed the panel
+    bool over, down, dragged, stopped;
 
     public PillWindow(Pill pill)
     {
@@ -573,6 +573,8 @@ sealed class PillWindow : PillLayer
         place.Turn = pill.Settings.Number("turn", 0);
         place.Quiet = pill.Settings.On("quiet", false);
         place.Open = delegate { return BarMenu.Current != null || panel.IsOpen; };
+        place.LetGo = LetGo;
+        place.Lifted = delegate { dragged = true; panel.Hide(); Draw(); };
         place.Face = OnCard;
         place.LightBar = delegate { return pill.Settings.Appearance.LightBar(tone.Light); };
         place.Changed = delegate
@@ -784,9 +786,6 @@ sealed class PillWindow : PillLayer
                 place.Grab(x);
                 dragged = false;
                 down = true;
-                // the second press of a double-click may drag: the panel goes first, or its going takes the mouse away
-                closedIt = place.Twice && place.Sharing > 1 && panel.IsOpen;
-                if (closedIt) panel.Hide();
                 PillNative.SetCapture(Handle);
                 return true;
             case 0x202:
@@ -794,7 +793,7 @@ sealed class PillWindow : PillLayer
                 down = false;
                 bool moved = EndDrag();
                 PillNative.ReleaseCapture();
-                if (!moved && !closedIt) { pill.Click(); if (Handle != IntPtr.Zero) Redraw(); }
+                if (!moved) { pill.Click(); if (Handle != IntPtr.Zero) Redraw(); }
                 return true;
             case 0x215: if (down && BarPlace.ButtonIsDown()) return true; down = false; EndDrag(); return true; // still held: carry on
             case 0x205: OpenMenu(); return true;

@@ -1,0 +1,41 @@
+# Publishing by itself. When main gets a higher version number than the download has, this builds Pill Hub on a Windows
+# machine of GitHub, runs the quick tests and puts the new files on the "store" release. Everyone who has Pill Hub is
+# then offered the update. A push that raises no version publishes nothing, and neither does a failed test.
+# A push to "publish-test" does all of it except the last step: it says what would be published, and nobody gets it.
+name: Publish
+
+on:
+  push:
+    branches: [main, publish-test]
+
+permissions:
+  contents: write
+
+# one after another, so that two pushes never write the same release at once
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test
+        shell: powershell
+        run: |
+          .\build.ps1 -NoSetup
+          .\tests\quick.ps1
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Publish what has a higher version
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REF -eq 'refs/heads/main') { .\publish.ps1; return }
+          # a trial: beside the list that is online now, so that it says what main would publish
+          $trial = (New-Item -ItemType Directory "$env:RUNNER_TEMP\store").FullName
+          gh release download store --repo $env:GITHUB_REPOSITORY --pattern catalog.json --dir $trial
+          .\publish.ps1 -LocalFolder $trial

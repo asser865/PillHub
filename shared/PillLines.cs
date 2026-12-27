@@ -18,7 +18,7 @@ static class PillLines
     {
         if (!shares) return;
         menu.Add("\uEA8F", "Let news come forward", news ? "shows itself when it has something to say" : "only when you turn to it", news, delegate { setNews(!news); });
-        if (byHand) menu.Add("\uE8A7", "Take out of the stack", "or double-click and drag it", takeOut);
+        if (byHand) menu.Add("\uE8A7", "Take out of the stack", "or press, hold and drag it", takeOut);
     }
 
     // Only for a pill that runs alone. Else the hub starts it.

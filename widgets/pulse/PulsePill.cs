@@ -10,7 +10,7 @@ using System.Threading;
 [assembly: AssemblyTitle("PulsePill")]
 [assembly: AssemblyDescription("Local CPU, memory and GPU monitor")]
 [assembly: AssemblyProduct("PulsePill")]
-[assembly: AssemblyVersion("1.8.1.0")]
+[assembly: AssemblyVersion("1.8.2.0")]
 
 static class Log
 {
@@ -37,7 +37,7 @@ sealed class Pulse : Layer
     public readonly TempClean Temp=new TempClean(delegate { var places=CleanPlaces.OfUser(); places.Bin=false; return new Cleanup(places); });
     static double Seconds {get{return Stopwatch.GetTimestamp()/(double)Stopwatch.Frequency;}}
     public bool MenuActive;
-    bool over, down, dragged, closedIt; // closedIt: this press closed the panel
+    bool over, down, dragged;
     BarStyle style = new BarStyle();
     int rate=2;
     int[] parts={0,1,2}; // which of CPU, RAM and GPU the pill shows
@@ -120,6 +120,7 @@ sealed class Pulse : Layer
         LoadSettings();
         Panel=new Details(this);
         place.LetGo=delegate {down=false;EndDrag();Native.ReleaseCapture();};
+        place.Lifted=delegate {dragged=true;Panel.Hide();Draw();};
         Create("PulsePill",0x08000000);
         Refresh(); StartTimer();
         IntPtr panel=Panel.Handle;
@@ -301,15 +302,12 @@ sealed class Pulse : Layer
             case 0x2a3: over=false;Draw();return true;
             case 0x201: case 0x203:
                 place.Grab(At(l).X);dragged=false;down=true;
-                // the second press of a double-click may drag: the panel goes first, or its going takes the mouse away
-                closedIt=place.Twice && place.Sharing>1 && Panel.Visible;
-                if(closedIt) Panel.Hide();
                 Native.SetCapture(Handle);return true;
             case 0x202:
                 if(down)
                 {
                     down=false;
-                    if(!EndDrag() && !closedIt) Panel.Toggle();
+                    if(!EndDrag()) Panel.Toggle();
                     Native.ReleaseCapture();
                 }
                 return true;

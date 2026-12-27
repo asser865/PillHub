@@ -16,7 +16,7 @@ partial class HubWindow
     {
         new[] { "Switch on what you want", "Your pills are listed at the left. Turn on a pill's switch and it appears on your taskbar. Choose a pill in the list to change its settings." },
         new[] { "Put it where you like", "Drag a pill left or right along the taskbar. Right-click it for its menu: \u201CLock position\u201D keeps it exactly there." },
-        new[] { "Short on room? Pills can share a place", "Drag a pill onto the middle of another and hold until a ring shows. Turn the mouse wheel or click the two dots to change pills. To take one out, double-click it, keep holding and drag. On a full taskbar they share by themselves." },
+        new[] { "Short on room? Pills can share a place", "Drag a pill onto the middle of another and hold until a ring shows. Turn the mouse wheel or click the two dots to change pills. To take one out, hold it until it lifts, then drag it. On a full taskbar they share by themselves." },
         new[] { "That is all", "Click a pill to open it. The Pill Hub icon beside the clock opens this window again, and you are told when there is an update. You can see this tour again in Hub settings." }
     };
 

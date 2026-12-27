@@ -1,6 +1,6 @@
 # Changelog
 
-## Pill Hub 1.5.1 (not published yet)
+## Pill Hub 1.5.2 (27 December 2026)
 
 **The hub**
 - New: the first time you open Pill Hub, a short tour shows how to switch pills on, move them and let them share a place. "Show" in Hub settings brings it back.
@@ -18,14 +18,14 @@
 - Lighter while it is open: it reads a settings file again only when the file has changed.
 - New icons for all pills. The list of what a right-click does is gone.
 
-**Net speed 1.7.1**
+**Net speed 1.7.2**
 - A card comes up beside the pill when the data limit is passed, once each time.
 - New: the data limit counts by day, by week or by month. You choose it in the list at the limit, for all apps and for each app.
 - New: the prayer reminder has a sound of its own, soft bells, and no longer the sound of Windows.
 - New: a limit for each app. Click the pill, open the app and type a number of GB. A card tells you when the app passes it, and the month view lists these limits.
 - Lighter: while much is moving, it asks less often which apps are using the internet.
 
-**PulsePill 1.8.1**
+**PulsePill 1.8.2**
 - New: temporary files can clean themselves. Set a size under "Auto clean" in the pill's panel, or on PulsePill's page in Pill Hub. Once that much in the Temp folder is a day old and not in use, it is removed. Off until you set a number.
 - Deep cleanup leaves alone temporary files that carry the name of your antivirus.
 - A new, larger panel. Click CPU, RAM or GPU to see which apps use it most, with their icons and real numbers.
@@ -33,7 +33,7 @@
 - Boost works on every app that is resting, not only on about 20 known ones. It leaves alone the app you are using, apps that play sound, Windows and your antivirus. It then says what it measured, also when nothing was gained.
 - Auto Boost tries again while memory stays full: after five minutes when it helped, after half an hour when there was nothing to free.
 
-**PhoneSend 2.5.1**
+**PhoneSend 2.5.2**
 - Setting it up is explained step by step in simple words, also the username that Telegram asks for, and the setup window comes up in front.
 
 **On the taskbar**
@@ -45,7 +45,7 @@
 - Locked pills keep their order when the icons beside the clock need more room.
 - Lighter: the pills no longer take more and more memory in the first hour, and they look at the taskbar less often while nothing changes. Net speed and Prayer times need much less of the processor when there is no Rusty Files dock.
 - New: when the taskbar is full, pills share a place. Small dots beside it say how many there are and which one you see. Turn the wheel over it, or click the dots, for the next one; however fast the wheel spins, it goes one at a time. Point at it for a moment to see them all, and click one to keep it in front.
-- New: drag a pill onto another and hold it there for a moment to put them together. To part them, double-click the one you want out, keep holding and drag it, or right-click it and choose "Take out of the stack".
+- New: drag a pill onto another and hold it there for a moment to put them together. To part them, press and hold the one you want out until it lifts and then drag it, or right-click it and choose "Take out of the stack".
 - A pill with news comes to the front by itself for a little while: a prayer that is near, a data limit passed, something from your phone. "Let news come forward" in its right-click menu turns that off.
 - Pills never lie over each other or over your apps, and come apart when there is room again.
 - Prayer times: the sun and the moon stand in the middle of their ring.
@@ -59,7 +59,7 @@
 - Arrow keys and screen readers work in it.
 - PhoneSend: a right-click opens its own menu. Before, the menu of the Windows taskbar came up instead.
 
-## Pill Hub 1.2.2 (not published yet)
+## Pill Hub 1.2.2 (came out with 1.5.2)
 
 **The hub**
 - A slow or silent internet connection no longer holds up a switch or closing Pill Hub.

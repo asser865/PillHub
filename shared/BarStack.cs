@@ -260,6 +260,57 @@ sealed partial class BarPlace
         Look();
     }
 
+    // ---- held still, it comes out ----
+
+    internal static int HoldFor = 500; // milliseconds
+    internal static Func<BarApi.Spot> Pointer = delegate { BarApi.Spot at; BarApi.GetCursorPos(out at); return at; };
+    public Action Lifted; // what the pill does then: it is in the hand now
+    IntPtr holding;
+    BarApi.TimerProc heldLong;
+    BarApi.Spot pressedOn;
+    bool lifted; // and not moved yet
+
+    // a press on a shared place: it waits to see whether the pill is held
+    void Hold()
+    {
+        LetHold();
+        if (Sharing < 2 || Stack == 0 || !CanDrag) return;
+        pressedOn = Pointer();
+        if (heldLong == null) heldLong = delegate { Lift(); };
+        holding = BarApi.SetTimer(IntPtr.Zero, IntPtr.Zero, (uint)HoldFor, heldLong);
+    }
+
+    void LetHold()
+    {
+        if (holding != IntPtr.Zero) BarApi.KillTimer(IntPtr.Zero, holding);
+        holding = IntPtr.Zero;
+    }
+
+    void Lift()
+    {
+        LetHold();
+        if (Held || window == IntPtr.Zero || map == null || Sharing < 2 || !CanDrag || !ButtonIsDown()) return;
+        var at = Pointer();
+        int shake = (int)Math.Round(5 * map.Scale);
+        if (Math.Abs(at.X - pressedOn.X) > shake || Math.Abs(at.Y - pressedOn.Y) > shake) return; // let go and gone elsewhere
+        X = ShownX;
+        CloseFaces();
+        if (dots != null) dots.Hide();
+        if (!LeaveStack()) return;
+        byHand = lifted = Held = true;
+        gliding = false;
+        Sharing = 1;
+        Tell();
+        TellOthers(lookMessage);
+        Changed();
+        var now = Again(map); // the others take their places without it, so that it can be put back onto them
+        if (now != null) { BarArrange.All(now.Pills, now.Facts); map = now; }
+        area = new Rectangle(X, area.Y, width, area.Height);
+        Ring(new Rectangle(X - 2, area.Y, width + 4, area.Height), CardColour(LightBar())); // lifted: what lies under it is hidden
+        Beat(true);
+        if (Lifted != null) Lifted();
+    }
+
     // the others of its stack stay together without it
     bool LeaveStack()
     {
@@ -280,7 +331,7 @@ sealed partial class BarPlace
         {
             int centre = X + width / 2;
             foreach (var p in map.Pills)
-                if (p.Window != window && !p.Behind && !p.NoRoom && !(p.PlaceX == area.X && p.Sharing > 1)
+                if (p.Window != window && !p.Behind && !p.NoRoom && !(Sharing > 1 && p.PlaceX == area.X && p.Sharing > 1)
                     && centre >= p.PlaceX + p.PlaceWidth / 4 && centre <= p.PlaceX + p.PlaceWidth * 3 / 4) found = p;
         }
         if ((found == null ? IntPtr.Zero : found.Window) == (aimed == null ? IntPtr.Zero : aimed.Window)) return;
@@ -295,7 +346,13 @@ sealed partial class BarPlace
     {
         armed = true;
         int high = area.Height;
-        var at = new Rectangle(aimed.PlaceX - 2, map.Bar.Top + (map.Bar.Height - high) / 2, aimed.PlaceWidth + 4, high);
+        Ring(new Rectangle(aimed.PlaceX - 2, map.Bar.Top + (map.Bar.Height - high) / 2, aimed.PlaceWidth + 4, high),
+            LightBar() ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(90, 0, 0, 0)); // the one below steps back
+    }
+
+    // a blue ring around a place on the bar, under the pill in the hand
+    void Ring(Rectangle at, Color fill)
+    {
         if (outline == null) outline = new BarPart();
         using (var picture = new Bitmap(at.Width, at.Height, PixelFormat.Format32bppPArgb))
         {
@@ -305,7 +362,7 @@ sealed partial class BarPlace
                 float ring = Math.Max(2, 2 * map.Scale);
                 using (var path = Round(new RectangleF(ring / 2, ring / 2, at.Width - ring, at.Height - ring), 6 * map.Scale))
                 {
-                    using (var veil = new SolidBrush(LightBar() ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(90, 0, 0, 0))) g.FillPath(veil, path); // the one below steps back
+                    using (var veil = new SolidBrush(fill)) g.FillPath(veil, path);
                     using (var pen = new Pen(Color.FromArgb(255, 0x33, 0x8C, 0xED), ring)) g.DrawPath(pen, path);
                 }
             }

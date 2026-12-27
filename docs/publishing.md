@@ -6,14 +6,23 @@ Everything comes from one GitHub release of this repository, with the tag `store
 
 ## An update
 
-```powershell
-.\publish.ps1 pulse 1.4.0 "Shows the temperature too"
-```
+1. Raise the version and say what is new, in `hub\version.json` for the hub or in the pill's `widget.json` (`"notes"`).
+2. Add the same to [CHANGELOG.md](../CHANGELOG.md), in the words of someone who uses it.
+3. Push to `main`.
 
-This raises the version, builds, and uploads. Everyone with Pill Hub gets a notice within 6 hours and installs it with one click, or without a click if they switched on automatic updates.
+That is all. [GitHub builds, tests and publishes it](../.github/workflows/publish.yml), which takes a few minutes. Every Pill Hub looks for updates when it starts and every 6 hours, shows a card, and installs it with one click, or without a click where automatic updates are on.
+
+**A push that raises a version goes to everyone.** A push that raises none publishes nothing. If a test fails, nothing is published, and GitHub sends a mail.
+
+**To try it without giving it to anyone,** push to the branch `publish-test`. The run says under "Publish what has a higher version" what `main` would publish.
+
+### By hand
+
+`publish.ps1` is what GitHub runs. It works on a PC too:
 
 | Command | What it does |
 | --- | --- |
+| `.\publish.ps1 pulse 1.4.0 "Shows the temperature too"` | Raises one pill's version, says what is new, and publishes |
 | `.\publish.ps1 hub 1.2.0 "New look"` | The same for the hub itself |
 | `.\publish.ps1` | Publishes everything whose version is higher than online, and new pills |
 | `.\publish.ps1 -Remove coffee-timer` | Takes a pill off the list. People who have it keep it |
@@ -21,13 +30,12 @@ This raises the version, builds, and uploads. Everyone with Pill Hub gets a noti
 
 If a pill was changed but its version was not raised, the script warns and does not publish it.
 
-## Before publishing
+## Before raising a version
 
 1. `.\tests\all.ps1` passes, and `.\tools\ask-antivirus.ps1` calls every file clean.
 2. The pill was looked at on a real taskbar.
-3. [CHANGELOG.md](../CHANGELOG.md) says what is new, in the words of someone who uses it.
-4. `git status` shows no file that belongs to a user.
-5. After publishing, take the note "Version … is not out yet" out of the [README](../README.md).
+3. `git status` shows no file that belongs to a user.
+4. The [README](../README.md) does not say that the version "is not out yet".
 
 ## Warnings about the installer
 

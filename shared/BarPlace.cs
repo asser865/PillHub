@@ -51,7 +51,6 @@ static class BarApi
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot at);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern int GetDoubleClickTime();
-    [DllImport("user32.dll")] public static extern int GetMessageTime();
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint process);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
@@ -432,7 +431,7 @@ sealed partial class BarPlace
     bool full;                               // no room at all
     IntPtr window;
     BarMap map;
-    int width, grabX, pressedAt; // pressedAt: of the last press, 0 after a drag
+    int width, grabX;
 
     static int Screen { get { return Math.Max(1, BarApi.GetSystemMetrics(0)); } }
     static int Part(int x) { return (int)Math.Round(Math.Max(0, x) * (double)Whole / Screen); }
@@ -557,22 +556,19 @@ sealed partial class BarPlace
         window = IntPtr.Zero;
         map = null;
         Held = shown = gliding = NoRoom = full = false;
+        LetHold();
     }
 
     // ---- moving ----
 
     // The three steps of a drag. "x" is where the pointer is inside the pill. While it is held nothing is worked out
-    // anew: the pill follows the pointer, and the others lie still.
+    // anew: the pill follows the pointer, and the others lie still. On a shared place, one that is dragged at once takes
+    // the others along; one that is held still first comes out alone (Lift).
     public void Grab(int x)
     {
-        int now = BarApi.GetMessageTime(); // when it was pressed, however long the first click kept the pill busy
-        Twice = pressedAt != 0 && unchecked(now - pressedAt) <= BarApi.GetDoubleClickTime() && Math.Abs(x - grabX) <= 8;
-        pressedAt = now == 0 ? 1 : now;
         grabX = x;
+        Hold();
     }
-
-    // this press is the second of a double-click: held and dragged, it takes the pill alone out of a shared place
-    public bool Twice { get; private set; }
 
     // Whether the button that drags is still down. The release can get lost on its way to a window inside the taskbar,
     // and the pill would hang where it was carried for good. The tests have an answer of their own.
@@ -587,11 +583,10 @@ sealed partial class BarPlace
         if (!CanDrag || !Held && Math.Abs(x - grabX) < shake) return false; // a hand that shakes while it clicks
         if (!Held)
         {
+            LetHold(); // moved before it was held long enough
             X = ShownX; // caught while it was gliding
             CloseFaces();
             if (dots != null) dots.Hide();
-            pressedAt = 0;
-            if (Twice && Sharing > 1 && LeaveStack()) { Tell(); TellOthers(lookMessage); Changed(); }
             byHand = ButtonIsDown();
         }
         Held = true;
@@ -600,6 +595,7 @@ sealed partial class BarPlace
         int to = Math.Max(map.Bar.Left, Math.Min(X + x - grabX, map.Bar.Right - width));
         bool moved = to != X;
         X = to;
+        if (moved && lifted) { lifted = false; DropRing(); } // it is on its way
         Aim();
         return moved;
     }
@@ -634,7 +630,7 @@ sealed partial class BarPlace
     }
 
     // Stops a drag without moving anything, for example when another window takes the mouse.
-    public void Cancel() { Held = false; LetAim(); }
+    public void Cancel() { Held = false; LetHold(); LetAim(); }
 
     public void SetLocked(bool locked)
     {
