@@ -1,0 +1,467 @@
+{
+  "id": "netspeed",
+  "name": "NetSpeedPill",
+  "version": "1.7.0", "notes": "A data limit by day, week or month, a limit for each app, its own sound for the prayer, and less work for your PC",
+  "author": "asser865",
+  "description": "Internet speed, data use and prayer times on the taskbar.",
+  "exe": "NetSpeedPill.exe",
+  "quitArgs": "--quit",
+  "icon": "icon.png",
+  "pills": [
+    {
+      "id": "speed",
+      "name": "Net speed",
+      "description": "Shows how fast your internet is right now and how much data you have used today. Handy when something loads slowly, or when your plan has a limit.",
+      "uses": [
+        { "what": "Arrows", "does": "Up is what your PC sends, down is what it receives." },
+        { "what": "Ring", "does": "The data of today. The bright part was downloaded, the faint part uploaded." },
+        { "what": "Click", "does": "Shows which apps are using the internet." },
+        { "what": "Double-click", "does": "Shows what you have used this month." }
+      ],
+      "preview": "preview-speed.png",
+      "hiddenBy": "no-speed.txt",
+      "window": "NetSpeedPill"
+    },
+    {
+      "id": "prayer",
+      "name": "Prayer times",
+      "description": "Shows the next prayer, when it is and how long is left, so you never have to look it up. It can also tell you when the time comes.",
+      "uses": [
+        { "what": "Ring", "does": "Fills up as the next prayer comes closer, and turns orange in the last 15 minutes." },
+        { "what": "Click", "does": "Shows all of today's times." }
+      ],
+      "icon": "icon-prayer.png",
+      "preview": "preview-prayer.png",
+      "setup": {
+        "title": "Where are you?",
+        "text": "Prayer times depend on your city. Open the list, type the first letters of your city, and press Save. If it is not there, click the pill later and enter your coordinates.",
+        "keys": [ "City" ]
+      },
+      "hiddenBy": "no-prayers.txt",
+      "window": "NetSpeedPill prayers"
+    }
+  ],
+  "data": [
+    "usage.csv",
+    "position.txt",
+    "prayer-position.txt",
+    "prayer.txt",
+    "limit.txt",
+    "limit-period.txt",
+    "app-limits.txt",
+    "limit-alerts.txt",
+    "day-apps.txt",
+    "week-apps.txt",
+    "month-apps.txt",
+    "no-prayers.txt",
+    "no-speed.txt",
+    "error.txt"
+  ],
+  "groups": [
+    { "name": "Data", "about": "For internet plans with a limit." },
+    { "name": "Place", "about": "Where you are, and how the times are worked out." },
+    { "name": "Times and notices", "about": "How a time is written, and when you are told." },
+    { "name": "Appearance", "about": "Automatic adds a background only when needed." }
+  ],
+  "settings": [
+    {
+      "pill": "speed",
+      "group": "Data",
+      "label": "Data limit",
+      "help": "For all apps together: a card comes up when it is passed. A limit for one app is set in the list of apps. 0 means no limit.",
+      "type": "number",
+      "style": "text",
+      "file": "limit.txt",
+      "default": "0",
+      "min": 0,
+      "max": 100000,
+      "step": 10,
+      "unit": "GB"
+    },
+    {
+      "pill": "speed",
+      "group": "Data",
+      "key": "limitPeriod",
+      "label": "The limit counts",
+      "type": "choice",
+      "style": "text",
+      "file": "limit-period.txt",
+      "default": "month",
+      "options": [
+        { "value": "day", "label": "Daily" },
+        { "value": "week", "label": "Weekly" },
+        { "value": "month", "label": "Monthly" }
+      ]
+    },
+    {
+      "pill": "speed",
+      "group": "Appearance",
+      "key": "back",
+      "label": "Background",
+      "type": "choice",
+      "file": "position.txt",
+      "default": "clear",
+      "options": [
+        { "value": "clear", "label": "Clear" },
+        { "value": "auto", "label": "Automatic" },
+        { "value": "dark", "label": "Dark" },
+        { "value": "light", "label": "Light" }
+      ]
+    },
+    {
+      "pill": "speed",
+      "group": "Appearance",
+      "key": "contrast",
+      "label": "Text contrast",
+      "help": "Makes the letters stronger.",
+      "type": "number",
+      "file": "position.txt",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "pill": "speed",
+      "group": "Appearance",
+      "key": "outline",
+      "label": "Text outline",
+      "help": "Draws a thin edge around each letter.",
+      "type": "number",
+      "file": "position.txt",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "pill": "speed",
+      "group": "Appearance",
+      "key": "size",
+      "label": "Text size",
+      "type": "choice",
+      "file": "position.txt",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "S" },
+        { "value": "1", "label": "M" },
+        { "value": "2", "label": "L" },
+        { "value": "3", "label": "XL" }
+      ]
+    },
+    {
+      "pill": "speed",
+      "group": "Appearance",
+      "key": "letters",
+      "label": "Weight",
+      "type": "choice",
+      "file": "position.txt",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "Light" },
+        { "value": "1", "label": "Regular" },
+        { "value": "2", "label": "Semibold" },
+        { "value": "3", "label": "Bold" }
+      ]
+    },
+    {
+      "pill": "speed",
+      "group": "Appearance",
+      "key": "colour",
+      "label": "Colour",
+      "type": "color",
+      "file": "position.txt",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "16777215", "label": "White" },
+        { "value": "11053229", "label": "Grey" },
+        { "value": "5941759", "label": "Blue" },
+        { "value": "5036411", "label": "Green" },
+        { "value": "16766011", "label": "Yellow" },
+        { "value": "16747069", "label": "Orange" },
+        { "value": "16740270", "label": "Pink" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Place",
+      "key": "City",
+      "label": "City",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "Cairo",
+      "clears": [
+        "Method",
+        "TimeZoneId",
+        "Latitude",
+        "Longitude"
+      ],
+      "options": [
+        { "value": "Cairo", "label": "Cairo, Egypt" },
+        { "value": "Alexandria", "label": "Alexandria, Egypt" },
+        { "value": "Giza", "label": "Giza, Egypt" },
+        { "value": "Port Said", "label": "Port Said, Egypt" },
+        { "value": "Suez", "label": "Suez, Egypt" },
+        { "value": "Ismailia", "label": "Ismailia, Egypt" },
+        { "value": "Damietta", "label": "Damietta, Egypt" },
+        { "value": "Mansoura", "label": "Mansoura, Egypt" },
+        { "value": "Zagazig", "label": "Zagazig, Egypt" },
+        { "value": "Banha", "label": "Banha, Egypt" },
+        { "value": "Kafr El Sheikh", "label": "Kafr El Sheikh, Egypt" },
+        { "value": "Tanta", "label": "Tanta, Egypt" },
+        { "value": "Shibin El Kom", "label": "Shibin El Kom, Egypt" },
+        { "value": "Damanhur", "label": "Damanhur, Egypt" },
+        { "value": "Beni Suef", "label": "Beni Suef, Egypt" },
+        { "value": "Faiyum", "label": "Faiyum, Egypt" },
+        { "value": "Minya", "label": "Minya, Egypt" },
+        { "value": "Asyut", "label": "Asyut, Egypt" },
+        { "value": "Sohag", "label": "Sohag, Egypt" },
+        { "value": "Qena", "label": "Qena, Egypt" },
+        { "value": "Luxor", "label": "Luxor, Egypt" },
+        { "value": "Aswan", "label": "Aswan, Egypt" },
+        { "value": "Hurghada", "label": "Hurghada, Egypt" },
+        { "value": "Kharga", "label": "Kharga, Egypt" },
+        { "value": "Marsa Matruh", "label": "Marsa Matruh, Egypt" },
+        { "value": "Arish", "label": "Arish, Egypt" },
+        { "value": "El Tor", "label": "El Tor, Egypt" },
+        { "value": "Sharm El Sheikh", "label": "Sharm El Sheikh, Egypt" },
+        { "value": "Mecca", "label": "Mecca, Saudi Arabia" },
+        { "value": "Medina", "label": "Medina, Saudi Arabia" },
+        { "value": "Riyadh", "label": "Riyadh, Saudi Arabia" },
+        { "value": "Jeddah", "label": "Jeddah, Saudi Arabia" },
+        { "value": "Dammam", "label": "Dammam, Saudi Arabia" },
+        { "value": "Dubai", "label": "Dubai, United Arab Emirates" },
+        { "value": "Abu Dhabi", "label": "Abu Dhabi, United Arab Emirates" },
+        { "value": "Doha", "label": "Doha, Qatar" },
+        { "value": "Kuwait City", "label": "Kuwait City, Kuwait" },
+        { "value": "Manama", "label": "Manama, Bahrain" },
+        { "value": "Muscat", "label": "Muscat, Oman" },
+        { "value": "Sanaa", "label": "Sanaa, Yemen" },
+        { "value": "Amman", "label": "Amman, Jordan" },
+        { "value": "Jerusalem", "label": "Jerusalem, Palestine" },
+        { "value": "Gaza", "label": "Gaza, Palestine" },
+        { "value": "Beirut", "label": "Beirut, Lebanon" },
+        { "value": "Damascus", "label": "Damascus, Syria" },
+        { "value": "Baghdad", "label": "Baghdad, Iraq" },
+        { "value": "Tehran", "label": "Tehran, Iran" },
+        { "value": "Istanbul", "label": "Istanbul, Turkey" },
+        { "value": "Ankara", "label": "Ankara, Turkey" },
+        { "value": "Khartoum", "label": "Khartoum, Sudan" },
+        { "value": "Tripoli", "label": "Tripoli, Libya" },
+        { "value": "Tunis", "label": "Tunis, Tunisia" },
+        { "value": "Algiers", "label": "Algiers, Algeria" },
+        { "value": "Rabat", "label": "Rabat, Morocco" },
+        { "value": "Casablanca", "label": "Casablanca, Morocco" },
+        { "value": "Lagos", "label": "Lagos, Nigeria" },
+        { "value": "Nairobi", "label": "Nairobi, Kenya" },
+        { "value": "Johannesburg", "label": "Johannesburg, South Africa" },
+        { "value": "Karachi", "label": "Karachi, Pakistan" },
+        { "value": "Lahore", "label": "Lahore, Pakistan" },
+        { "value": "Islamabad", "label": "Islamabad, Pakistan" },
+        { "value": "Kabul", "label": "Kabul, Afghanistan" },
+        { "value": "Delhi", "label": "Delhi, India" },
+        { "value": "Mumbai", "label": "Mumbai, India" },
+        { "value": "Dhaka", "label": "Dhaka, Bangladesh" },
+        { "value": "Kuala Lumpur", "label": "Kuala Lumpur, Malaysia" },
+        { "value": "Singapore", "label": "Singapore, Singapore" },
+        { "value": "Jakarta", "label": "Jakarta, Indonesia" },
+        { "value": "Hong Kong", "label": "Hong Kong, China" },
+        { "value": "Tokyo", "label": "Tokyo, Japan" },
+        { "value": "Sydney", "label": "Sydney, Australia" },
+        { "value": "Melbourne", "label": "Melbourne, Australia" },
+        { "value": "London", "label": "London, United Kingdom" },
+        { "value": "Paris", "label": "Paris, France" },
+        { "value": "Berlin", "label": "Berlin, Germany" },
+        { "value": "Amsterdam", "label": "Amsterdam, Netherlands" },
+        { "value": "Brussels", "label": "Brussels, Belgium" },
+        { "value": "Madrid", "label": "Madrid, Spain" },
+        { "value": "Rome", "label": "Rome, Italy" },
+        { "value": "Vienna", "label": "Vienna, Austria" },
+        { "value": "Stockholm", "label": "Stockholm, Sweden" },
+        { "value": "Oslo", "label": "Oslo, Norway" },
+        { "value": "Moscow", "label": "Moscow, Russia" },
+        { "value": "New York", "label": "New York, United States" },
+        { "value": "Washington", "label": "Washington, United States" },
+        { "value": "Chicago", "label": "Chicago, United States" },
+        { "value": "Houston", "label": "Houston, United States" },
+        { "value": "Los Angeles", "label": "Los Angeles, United States" },
+        { "value": "Toronto", "label": "Toronto, Canada" },
+        { "value": "Montreal", "label": "Montreal, Canada" },
+        { "value": "Sao Paulo", "label": "Sao Paulo, Brazil" }
+      ],
+      "help": "For another place, click the pill and enter its coordinates."
+    },
+    {
+      "pill": "prayer",
+      "group": "Place",
+      "key": "Method",
+      "label": "Calculation method",
+      "help": "Choosing a city sets its usual method.",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "Egypt",
+      "options": [
+        { "value": "Egypt", "label": "Egyptian General Authority" },
+        { "value": "MWL", "label": "Muslim World League" },
+        { "value": "UmmAlQura", "label": "Umm al-Qura, Makkah" },
+        { "value": "ISNA", "label": "ISNA, North America" },
+        { "value": "Karachi", "label": "Karachi" },
+        { "value": "Dubai", "label": "Dubai" },
+        { "value": "Kuwait", "label": "Kuwait" },
+        { "value": "Qatar", "label": "Qatar" },
+        { "value": "Turkey", "label": "Turkey (Diyanet)" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Place",
+      "key": "HanafiAsr",
+      "label": "Later Asr (Hanafi)",
+      "type": "toggle",
+      "file": "prayer.txt",
+      "default": "false",
+      "options": [
+        "false",
+        "true"
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Times and notices",
+      "key": "Use24Hour",
+      "label": "Clock",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "false",
+      "options": [
+        { "value": "false", "label": "12-hour" },
+        { "value": "true", "label": "24-hour" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Times and notices",
+      "key": "Notify",
+      "label": "Notice at prayer time",
+      "help": "A small card and a soft sound.",
+      "type": "toggle",
+      "file": "prayer.txt",
+      "default": "true",
+      "options": [
+        "false",
+        "true"
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Times and notices",
+      "key": "RemindMinutes",
+      "label": "Remind me before",
+      "type": "choice",
+      "file": "prayer.txt",
+      "default": "5",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "5", "label": "5 min" },
+        { "value": "10", "label": "10" },
+        { "value": "15", "label": "15" },
+        { "value": "30", "label": "30" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Appearance",
+      "key": "back",
+      "label": "Background",
+      "type": "choice",
+      "file": "prayer-position.txt",
+      "default": "clear",
+      "options": [
+        { "value": "clear", "label": "Clear" },
+        { "value": "auto", "label": "Automatic" },
+        { "value": "dark", "label": "Dark" },
+        { "value": "light", "label": "Light" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Appearance",
+      "key": "contrast",
+      "label": "Text contrast",
+      "help": "Makes the letters stronger.",
+      "type": "number",
+      "file": "prayer-position.txt",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "pill": "prayer",
+      "group": "Appearance",
+      "key": "outline",
+      "label": "Text outline",
+      "help": "Draws a thin edge around each letter.",
+      "type": "number",
+      "file": "prayer-position.txt",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "pill": "prayer",
+      "group": "Appearance",
+      "key": "size",
+      "label": "Text size",
+      "type": "choice",
+      "file": "prayer-position.txt",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "S" },
+        { "value": "1", "label": "M" },
+        { "value": "2", "label": "L" },
+        { "value": "3", "label": "XL" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Appearance",
+      "key": "letters",
+      "label": "Weight",
+      "type": "choice",
+      "file": "prayer-position.txt",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "Light" },
+        { "value": "1", "label": "Regular" },
+        { "value": "2", "label": "Semibold" },
+        { "value": "3", "label": "Bold" }
+      ]
+    },
+    {
+      "pill": "prayer",
+      "group": "Appearance",
+      "key": "colour",
+      "label": "Colour",
+      "type": "color",
+      "file": "prayer-position.txt",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "16777215", "label": "White" },
+        { "value": "11053229", "label": "Grey" },
+        { "value": "5941759", "label": "Blue" },
+        { "value": "5036411", "label": "Green" },
+        { "value": "16766011", "label": "Yellow" },
+        { "value": "16747069", "label": "Orange" },
+        { "value": "16740270", "label": "Pink" }
+      ]
+    }
+  ]
+}

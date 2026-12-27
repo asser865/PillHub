@@ -1,0 +1,56 @@
+// __NAME__, a pill for Pill Hub. The window, dragging, menu and settings come from sdk\Pill.cs.
+// Try it with:  .\try-pill.ps1 __ID__
+using System;
+using System.Drawing;
+
+class MyPill : Pill
+{
+    [STAThread]
+    static int Main(string[] args) { return Run(new MyPill(), args); }
+
+    public override string Name { get { return "__NAME__"; } }
+
+    public override bool ReadsAgain { get { return true; } }
+    bool seconds { get { return Settings.On("seconds", false); } }
+    Color accent { get { return Settings.Color("color", Color.FromArgb(51, 140, 237)); } }
+    DateTime now;
+
+    // called every second (override Every to change that)
+    public override void Tick() { now = DateTime.Now; }
+
+    string Clock { get { return now.ToString(seconds ? "HH:mm:ss" : "HH:mm"); } }
+
+    public override float Width { get { return seconds ? 112 : 94; } }
+
+    // Leave room for larger numbers on the taskbar. The dock keeps its own width.
+    public override float TaskbarWidth
+    {
+        get
+        {
+            var look = Settings.Appearance;
+            return Width + Math.Max(0, look.Points - BarRows.Letters) * 6 + (look.Weight > BarRows.Regular ? 8 : 0);
+        }
+    }
+
+    // Positions are from the left. The ring and the two lines are those of the other pills, so they stand level with them.
+    // c.Ink and c.Soft follow Appearance on the taskbar.
+    public override void Draw(Canvas c)
+    {
+        c.BarRing(8, 1, Color.FromArgb(70, c.Ink));
+        c.BarRing(8, (float)now.TimeOfDay.TotalDays, accent); // how much of the day is over
+        c.First(Clock, 49, c.Ink);
+        c.Second(now.ToString("ddd d"), 49, c.Soft);
+    }
+
+    // A click opens this panel. Delete both to have none, or override Click to do something else.
+    public override SizeF PanelSize { get { return new SizeF(220, 96); } }
+
+    public override void DrawPanel(Canvas c)
+    {
+        c.Text(now.ToString("dddd"), 20, 34, 20, c.Ink, true);
+        c.Text(now.ToString("d MMMM yyyy"), 20, 62, 14, c.Soft);
+    }
+
+    // Extra lines in the right-click menu:
+    // public override void Menu(PillMenu m) { m.Item("\uE76E", "Say hello", null, delegate { }); }
+}

@@ -1,0 +1,118 @@
+{
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "1.0.0",
+  "description": "Say in a sentence or two what this pill shows, and what that is good for.",
+  "uses": [
+    { "what": "Ring", "does": "How much of the day is over." },
+    { "what": "Click", "does": "Shows the whole date." }
+  ],
+  "groups": [
+    { "name": "On the pill", "about": "What it shows, and how." },
+    { "name": "Appearance", "about": "Automatic adds a background only when needed." }
+  ],
+  "exe": "__EXE__.exe",
+  "icon": "icon.png",
+  "preview": "preview.png",
+  "data": ["settings.ini", "error.txt"],
+  "settings": [
+    { "key": "seconds", "label": "Show seconds", "group": "On the pill", "type": "toggle", "default": "0" },
+    {
+      "key": "color", "label": "Ring colour", "group": "On the pill", "type": "color", "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "#FFFFFF", "label": "White" },
+        { "value": "#4ADE80", "label": "Green" },
+        { "value": "#FACC15", "label": "Yellow" },
+        { "value": "#FB923C", "label": "Orange" },
+        { "value": "#F472B6", "label": "Pink" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "back",
+      "label": "Background",
+      "type": "choice",
+      "file": "settings.ini",
+      "default": "clear",
+      "options": [
+        { "value": "clear", "label": "Clear" },
+        { "value": "auto", "label": "Automatic" },
+        { "value": "dark", "label": "Dark" },
+        { "value": "light", "label": "Light" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "contrast",
+      "label": "Text contrast",
+      "help": "Makes the letters stronger.",
+      "type": "number",
+      "file": "settings.ini",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "group": "Appearance",
+      "key": "outline",
+      "label": "Text outline",
+      "help": "Draws a thin edge around each letter.",
+      "type": "number",
+      "file": "settings.ini",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "group": "Appearance",
+      "key": "size",
+      "label": "Text size",
+      "type": "choice",
+      "file": "settings.ini",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "S" },
+        { "value": "1", "label": "M" },
+        { "value": "2", "label": "L" },
+        { "value": "3", "label": "XL" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "letters",
+      "label": "Weight",
+      "type": "choice",
+      "file": "settings.ini",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "Light" },
+        { "value": "1", "label": "Regular" },
+        { "value": "2", "label": "Semibold" },
+        { "value": "3", "label": "Bold" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "colour",
+      "label": "Colour",
+      "type": "color",
+      "file": "settings.ini",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "16777215", "label": "White" },
+        { "value": "11053229", "label": "Grey" },
+        { "value": "5941759", "label": "Blue" },
+        { "value": "5036411", "label": "Green" },
+        { "value": "16766011", "label": "Yellow" },
+        { "value": "16747069", "label": "Orange" },
+        { "value": "16740270", "label": "Pink" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "id": "interlude",
+  "name": "Interlude",
+  "version": "1.4.0", "notes": "It asks which music player you use, changes from Pill Hub count at once, and the right-click menu looks like that of the other pills",
+  "author": "asser865",
+  "minWindows": 17763,
+  "description": "Pauses your music, or turns it down, while another app plays sound, and brings it back afterwards. Made for calls, videos and games.",
+  "uses": [
+    { "what": "Place", "does": "Interlude has no pill. It is a small icon beside the clock." },
+    { "what": "Click", "does": "Shows what it is doing now, and lets you switch it off for a while." }
+  ],
+  "exe": "Interlude.exe",
+  "setup": {
+    "title": "Which music do you listen to?",
+    "text": "Interlude pauses your music while something else plays sound. It knows Spotify. If you use another player, type its name instead, for example musicbee. Put commas between several names.",
+    "keys": [ "MusicApps" ]
+  },
+  "quitArgs": "--quit",
+  "icon": "icon.png",
+  "open": {
+    "label": "Open panel",
+    "args": ""
+  },
+  "groups": [
+    { "name": "Behaviour", "about": "What happens to your music." },
+    { "name": "Timing", "about": "How quickly it steps in, and how softly." },
+    { "name": "Apps", "about": "Which apps it ignores, and which music it may stop." }
+  ],
+  "settings": [
+    {
+      "key": "Mode",
+      "group": "Behaviour",
+      "label": "When another app plays sound",
+      "type": "choice",
+      "default": "Pause",
+      "options": [
+        { "value": "Pause", "label": "Pause" },
+        { "value": "Duck", "label": "Lower volume" },
+        { "value": "Smart", "label": "Smart" }
+      ],
+      "help": "Smart lowers the music first and pauses it if the sound goes on.",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "DuckPercent",
+      "group": "Behaviour",
+      "label": "Lower to",
+      "needs": { "key": "Mode", "is": ["Duck", "Smart"] },
+      "type": "choice",
+      "default": "20",
+      "options": [
+        { "value": "0", "label": "Mute" },
+        { "value": "10", "label": "10%" },
+        { "value": "20", "label": "20%" },
+        { "value": "30", "label": "30%" },
+        { "value": "50", "label": "50%" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "StartDelayMs",
+      "group": "Timing",
+      "label": "React after",
+      "type": "choice",
+      "default": "1000",
+      "options": [
+        { "value": "0", "label": "Now" },
+        { "value": "500", "label": "0.5 s" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "2000", "label": "2 s" },
+        { "value": "3000", "label": "3 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "FadeOutMs",
+      "group": "Timing",
+      "label": "Fade out",
+      "type": "choice",
+      "default": "1000",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "500", "label": "0.5 s" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "2000", "label": "2 s" },
+        { "value": "3000", "label": "3 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "ResumeDelayMs",
+      "group": "Timing",
+      "label": "Bring back after",
+      "type": "choice",
+      "default": "3000",
+      "options": [
+        { "value": "500", "label": "Now" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "3000", "label": "3 s" },
+        { "value": "5000", "label": "5 s" },
+        { "value": "10000", "label": "10 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "FadeInMs",
+      "group": "Timing",
+      "label": "Fade in",
+      "type": "choice",
+      "default": "2000",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "500", "label": "0.5 s" },
+        { "value": "1000", "label": "1 s" },
+        { "value": "2000", "label": "2 s" },
+        { "value": "3000", "label": "3 s" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "IgnoreApps",
+      "group": "Apps",
+      "label": "Never pause for",
+      "help": "App names, separated by commas, such as discord, steam.",
+      "type": "text",
+      "default": "",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "MusicApps",
+      "group": "Apps",
+      "label": "Music apps to control",
+      "help": "Separated by commas, such as spotify, musicbee.",
+      "type": "text",
+      "default": "spotify",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    }
+  ]
+}

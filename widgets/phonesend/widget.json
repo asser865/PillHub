@@ -1,0 +1,144 @@
+{
+  "id": "phonesend",
+  "name": "PhoneSend",
+  "version": "2.5.0", "notes": "A right-click opens PhoneSend's own menu, and its icon beside the clock is there only without the pill",
+  "author": "asser865",
+  "description": "Sends text, photos and files between this PC and your phone, without a cable. They go through a Telegram bot that belongs only to you.",
+  "uses": [
+    { "what": "Click", "does": "Opens PhoneSend, to write something or to see what arrived." },
+    { "what": "Drop", "does": "Drag a file, a picture or some text onto the pill, and it goes to your phone." },
+    { "what": "Dot", "does": "Green is ready, orange is offline." }
+  ],
+  "exe": "PhoneSend.exe",
+  "args": "--background",
+  "icon": "icon.png",
+  "preview": "preview.png",
+  "open": {
+    "label": "Open PhoneSend",
+    "args": ""
+  },
+  "groups": [
+    { "name": "On the taskbar", "about": "Where you see PhoneSend." },
+    { "name": "Sending and receiving", "about": "What happens without opening it." },
+    { "name": "Appearance", "about": "Automatic adds a background only when needed." }
+  ],
+  "settings": [
+    {
+      "key": "pill",
+      "group": "On the taskbar",
+      "label": "Show the pill",
+      "help": "Without it, PhoneSend is only an icon beside the clock.",
+      "type": "toggle",
+      "file": "options.ini",
+      "default": "1"
+    },
+    {
+      "key": "shortcut",
+      "group": "Sending and receiving",
+      "label": "Ctrl+Alt+C sends what you copied",
+      "help": "Switch it off if another program uses these keys.",
+      "type": "toggle",
+      "file": "options.ini",
+      "default": "1"
+    },
+    {
+      "key": "notices",
+      "group": "Sending and receiving",
+      "label": "Notice when something arrives",
+      "help": "Problems are always shown.",
+      "type": "toggle",
+      "file": "options.ini",
+      "default": "1"
+    },
+    {
+      "group": "Appearance",
+      "key": "back",
+      "label": "Background",
+      "type": "choice",
+      "file": "options.ini",
+      "default": "clear",
+      "options": [
+        { "value": "clear", "label": "Clear" },
+        { "value": "auto", "label": "Automatic" },
+        { "value": "dark", "label": "Dark" },
+        { "value": "light", "label": "Light" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "contrast",
+      "label": "Text contrast",
+      "help": "Makes the letters stronger.",
+      "type": "number",
+      "file": "options.ini",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "group": "Appearance",
+      "key": "outline",
+      "label": "Text outline",
+      "help": "Draws a thin edge around each letter.",
+      "type": "number",
+      "file": "options.ini",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "group": "Appearance",
+      "key": "size",
+      "label": "Text size",
+      "type": "choice",
+      "file": "options.ini",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "S" },
+        { "value": "1", "label": "M" },
+        { "value": "2", "label": "L" },
+        { "value": "3", "label": "XL" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "letters",
+      "label": "Weight",
+      "type": "choice",
+      "file": "options.ini",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "Light" },
+        { "value": "1", "label": "Regular" },
+        { "value": "2", "label": "Semibold" },
+        { "value": "3", "label": "Bold" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "colour",
+      "label": "Colour",
+      "type": "color",
+      "file": "options.ini",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "16777215", "label": "White" },
+        { "value": "11053229", "label": "Grey" },
+        { "value": "5941759", "label": "Blue" },
+        { "value": "5036411", "label": "Green" },
+        { "value": "16766011", "label": "Yellow" },
+        { "value": "16747069", "label": "Orange" },
+        { "value": "16740270", "label": "Pink" }
+      ]
+    }
+  ],
+  "hint": "The first time, PhoneSend helps you connect your own Telegram bot. The bot and your texts are stored encrypted, so they are not shown here.",
+  "data": [
+    "options.ini"
+  ]
+}

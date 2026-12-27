@@ -1,0 +1,182 @@
+{
+  "id": "pulse",
+  "name": "PulsePill",
+  "version": "1.8.0", "notes": "It can clean the temporary files by itself, once they reach the size you set, also from the pill's panel",
+  "author": "asser865",
+  "description": "Shows how hard your processor, memory and graphics are working. When your PC feels slow, it helps you find out why.",
+  "uses": [
+    { "what": "Click", "does": "Shows which apps use the most, and helps you free memory and disk space." }
+  ],
+  "exe": "PulsePill.exe",
+  "quitWindow": "PulsePill.Layer|PulsePill",
+  "icon": "icon.png",
+  "preview": "preview.png",
+  "open": {
+    "label": "Open panel",
+    "args": ""
+  },
+  "data": [
+    "settings.ini"
+  ],
+  "groups": [
+    { "name": "Shown on the pill", "about": "Hide what you do not need." },
+    { "name": "Measuring", "about": "How often the numbers change." },
+    { "name": "Memory", "about": "Boost can start by itself, so you do not have to think of it." },
+    { "name": "Temporary files", "about": "What apps leave behind and no longer use." },
+    { "name": "Appearance", "about": "Automatic adds a background only when needed." }
+  ],
+  "settings": [
+    {
+      "key": "cpu",
+      "group": "Shown on the pill",
+      "label": "Processor (CPU)",
+      "type": "toggle",
+      "default": "1"
+    },
+    {
+      "key": "ram",
+      "group": "Shown on the pill",
+      "label": "Memory (RAM)",
+      "type": "toggle",
+      "default": "1"
+    },
+    {
+      "key": "gpu",
+      "group": "Shown on the pill",
+      "label": "Graphics (GPU)",
+      "type": "toggle",
+      "default": "1"
+    },
+    {
+      "key": "seconds",
+      "group": "Measuring",
+      "label": "Measure every",
+      "help": "Longer is lighter on the PC.",
+      "type": "choice",
+      "default": "2",
+      "options": [
+        { "value": "1", "label": "1 s" },
+        { "value": "2", "label": "2 s" },
+        { "value": "5", "label": "5 s" }
+      ]
+    },
+    {
+      "key": "autoBoost",
+      "group": "Memory",
+      "label": "Auto Boost",
+      "help": "Frees memory that resting apps hold, when it runs full.",
+      "type": "toggle",
+      "default": "0"
+    },
+    {
+      "key": "threshold",
+      "group": "Memory",
+      "label": "Boost when RAM reaches",
+      "needs": { "key": "autoBoost", "is": ["1"] },
+      "type": "number",
+      "default": "85",
+      "min": 50,
+      "max": 99,
+      "step": 1,
+      "unit": "%"
+    },
+    {
+      "key": "tempLimit",
+      "group": "Temporary files",
+      "label": "Clean by itself at",
+      "help": "Removes what is a day old and not in use, once that much is there. 0 is off.",
+      "type": "number",
+      "default": "0",
+      "min": 0,
+      "max": 100000,
+      "step": 100,
+      "unit": "MB"
+    },
+    {
+      "group": "Appearance",
+      "key": "back",
+      "label": "Background",
+      "type": "choice",
+      "file": "settings.ini",
+      "default": "clear",
+      "options": [
+        { "value": "clear", "label": "Clear" },
+        { "value": "auto", "label": "Automatic" },
+        { "value": "dark", "label": "Dark" },
+        { "value": "light", "label": "Light" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "contrast",
+      "label": "Text contrast",
+      "help": "Makes the letters stronger.",
+      "type": "number",
+      "file": "settings.ini",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "group": "Appearance",
+      "key": "outline",
+      "label": "Text outline",
+      "help": "Draws a thin edge around each letter.",
+      "type": "number",
+      "file": "settings.ini",
+      "default": "0",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "group": "Appearance",
+      "key": "size",
+      "label": "Text size",
+      "type": "choice",
+      "file": "settings.ini",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "S" },
+        { "value": "1", "label": "M" },
+        { "value": "2", "label": "L" },
+        { "value": "3", "label": "XL" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "letters",
+      "label": "Weight",
+      "type": "choice",
+      "file": "settings.ini",
+      "default": "1",
+      "options": [
+        { "value": "0", "label": "Light" },
+        { "value": "1", "label": "Regular" },
+        { "value": "2", "label": "Semibold" },
+        { "value": "3", "label": "Bold" }
+      ]
+    },
+    {
+      "group": "Appearance",
+      "key": "colour",
+      "label": "Colour",
+      "type": "color",
+      "file": "settings.ini",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Automatic" },
+        { "value": "16777215", "label": "White" },
+        { "value": "11053229", "label": "Grey" },
+        { "value": "5941759", "label": "Blue" },
+        { "value": "5036411", "label": "Green" },
+        { "value": "16766011", "label": "Yellow" },
+        { "value": "16747069", "label": "Orange" },
+        { "value": "16740270", "label": "Pink" }
+      ]
+    }
+  ]
+}
