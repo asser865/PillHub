@@ -96,6 +96,7 @@ abstract class DockPill : Layer
         positionFile = Path.Combine(Store.Folder, positionFileName);
         place.DockStart = place.TaskbarStart = left;
         place.Changed = SavePosition;
+        place.LetGo = LetGo;
         place.Look = Settle;
         place.Open = delegate { return menu != null || PanelRunning; };
         place.Face = OnCard;
@@ -1007,6 +1008,14 @@ abstract class DockPill : Layer
         Slide();
     }
 
+    // the button is up, and nothing said so: a pill that was carried is put down, a press that moved nothing is forgotten
+    void LetGo()
+    {
+        if (moved) { EndDrag(); return; }
+        dragging = secondPress = false;
+        Native.ReleaseCapture();
+    }
+
     void EndDrag()
     {
         if (!dragging) return;
@@ -1223,6 +1232,7 @@ abstract class DockPill : Layer
                 else DoubleClicked(clickClosed);
                 return true;
             case 0x200:
+                if (dragging && (w.ToInt64() & 1) == 0) LetGo(); // let go without a word
                 if (dragging) Drag(At(l).X);
                 else if (!tracking)
                 {
@@ -1248,7 +1258,7 @@ abstract class DockPill : Layer
                 if (onTaskbar) Changed();
                 return true;
             case 0x202: EndDrag(); return true;
-            case 0x215: if (dragging) EndDrag(); return true; // capture taken away
+            case 0x215: if (dragging && !BarPlace.ButtonIsDown()) EndDrag(); return true; // capture taken away
             case 0x205: ShowMenu(); return true; // right button up
             case 0x7E: Nudge(); return true; // resolution changed
             case 0x1A: // a Windows setting, the theme or the accent colour changed: look at the bar again

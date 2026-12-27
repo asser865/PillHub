@@ -10,7 +10,7 @@ using System.Threading;
 [assembly: AssemblyTitle("PulsePill")]
 [assembly: AssemblyDescription("Local CPU, memory and GPU monitor")]
 [assembly: AssemblyProduct("PulsePill")]
-[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.8.1.0")]
 
 static class Log
 {
@@ -37,7 +37,7 @@ sealed class Pulse : Layer
     public readonly TempClean Temp=new TempClean(delegate { var places=CleanPlaces.OfUser(); places.Bin=false; return new Cleanup(places); });
     static double Seconds {get{return Stopwatch.GetTimestamp()/(double)Stopwatch.Frequency;}}
     public bool MenuActive;
-    bool over, down, dragged;
+    bool over, down, dragged, closedIt; // closedIt: this press closed the panel
     BarStyle style = new BarStyle();
     int rate=2;
     int[] parts={0,1,2}; // which of CPU, RAM and GPU the pill shows
@@ -119,6 +119,7 @@ sealed class Pulse : Layer
     {
         LoadSettings();
         Panel=new Details(this);
+        place.LetGo=delegate {down=false;EndDrag();Native.ReleaseCapture();};
         Create("PulsePill",0x08000000);
         Refresh(); StartTimer();
         IntPtr panel=Panel.Handle;
@@ -287,6 +288,7 @@ sealed class Pulse : Layer
                 return true;
             case 0x200:
                 if(!over) {over=true;Watch(Handle);Draw();}
+                if(down && (w.ToInt64()&1)==0) {down=false;EndDrag();Native.ReleaseCapture();} // let go without a word
                 if(down && place.Drag(At(l).X,Paint.Px(4)))
                 {
                     // it follows the pointer along the bar; nothing is drawn or worked out again meanwhile
@@ -298,16 +300,19 @@ sealed class Pulse : Layer
             case 0x2a3: over=false;Draw();return true;
             case 0x201: case 0x203:
                 place.Grab(At(l).X);dragged=false;down=true;
+                // the second press of a double-click may drag: the panel goes first, or its going takes the mouse away
+                closedIt=place.Twice && place.Sharing>1 && Panel.Visible;
+                if(closedIt) Panel.Hide();
                 Native.SetCapture(Handle);return true;
             case 0x202:
                 if(down)
                 {
                     down=false;
-                    if(!EndDrag()) Panel.Toggle();
+                    if(!EndDrag() && !closedIt) Panel.Toggle();
                     Native.ReleaseCapture();
                 }
                 return true;
-            case 0x215: down=false;EndDrag();return true;
+            case 0x215: if(down && BarPlace.ButtonIsDown()) return true; down=false;EndDrag();return true; // still held: carry on
             case 0x205: Menu(Handle);return true;
             case 0x82: Forget();return false;
             case 0x10: Native.PostQuitMessage(0);return true;

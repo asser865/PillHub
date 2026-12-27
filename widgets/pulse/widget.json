@@ -1,7 +1,7 @@
 {
   "id": "pulse",
   "name": "PulsePill",
-  "version": "1.8.0", "notes": "It can clean the temporary files by itself, once they reach the size you set, also from the pill's panel",
+  "version": "1.8.1", "notes": "It can clean the temporary files by itself, once they reach the size you set, also from the pill's panel",
   "author": "asser865",
   "description": "Shows how hard your processor, memory and graphics are working. When your PC feels slow, it helps you find out why.",
   "uses": [

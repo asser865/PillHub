@@ -51,6 +51,7 @@ static class BarApi
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot at);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern int GetDoubleClickTime();
+    [DllImport("user32.dll")] public static extern int GetMessageTime();
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint process);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
@@ -564,7 +565,7 @@ sealed partial class BarPlace
     // anew: the pill follows the pointer, and the others lie still.
     public void Grab(int x)
     {
-        int now = Environment.TickCount;
+        int now = BarApi.GetMessageTime(); // when it was pressed, however long the first click kept the pill busy
         Twice = pressedAt != 0 && unchecked(now - pressedAt) <= BarApi.GetDoubleClickTime() && Math.Abs(x - grabX) <= 8;
         pressedAt = now == 0 ? 1 : now;
         grabX = x;
@@ -572,6 +573,12 @@ sealed partial class BarPlace
 
     // this press is the second of a double-click: held and dragged, it takes the pill alone out of a shared place
     public bool Twice { get; private set; }
+
+    // Whether the button that drags is still down. The release can get lost on its way to a window inside the taskbar,
+    // and the pill would hang where it was carried for good. The tests have an answer of their own.
+    internal static Func<bool> ButtonIsDown = delegate { return BarApi.GetAsyncKeyState(BarApi.GetSystemMetrics(23) != 0 ? 2 : 1) < 0; };
+    public Action LetGo; // what the pill does when the button is let go
+    bool byHand;         // the button was down when the drag began: not so for messages that a program sends
 
     public bool CanDrag { get { return !Locked && !locked && map != null && !map.Upright; } }
 
@@ -585,9 +592,11 @@ sealed partial class BarPlace
             if (dots != null) dots.Hide();
             pressedAt = 0;
             if (Twice && Sharing > 1 && LeaveStack()) { Tell(); TellOthers(lookMessage); Changed(); }
+            byHand = ButtonIsDown();
         }
         Held = true;
         gliding = false;
+        Beat(true); // it looks after the button
         int to = Math.Max(map.Bar.Left, Math.Min(X + x - grabX, map.Bar.Right - width));
         bool moved = to != X;
         X = to;

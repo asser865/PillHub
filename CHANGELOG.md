@@ -1,6 +1,6 @@
 # Changelog
 
-## Pill Hub 1.5.0 (not published yet)
+## Pill Hub 1.5.1 (not published yet)
 
 **The hub**
 - New: the first time you open Pill Hub, a short tour shows how to switch pills on, move them and let them share a place. "Show" in Hub settings brings it back.
@@ -18,14 +18,14 @@
 - Lighter while it is open: it reads a settings file again only when the file has changed.
 - New icons for all pills. The list of what a right-click does is gone.
 
-**Net speed 1.7.0**
+**Net speed 1.7.1**
 - A card comes up beside the pill when the data limit is passed, once each time.
 - New: the data limit counts by day, by week or by month. You choose it in the list at the limit, for all apps and for each app.
 - New: the prayer reminder has a sound of its own, soft bells, and no longer the sound of Windows.
 - New: a limit for each app. Click the pill, open the app and type a number of GB. A card tells you when the app passes it, and the month view lists these limits.
 - Lighter: while much is moving, it asks less often which apps are using the internet.
 
-**PulsePill 1.8.0**
+**PulsePill 1.8.1**
 - New: temporary files can clean themselves. Set a size under "Auto clean" in the pill's panel, or on PulsePill's page in Pill Hub. Once that much in the Temp folder is a day old and not in use, it is removed. Off until you set a number.
 - Deep cleanup leaves alone temporary files that carry the name of your antivirus.
 - A new, larger panel. Click CPU, RAM or GPU to see which apps use it most, with their icons and real numbers.
@@ -33,7 +33,7 @@
 - Boost works on every app that is resting, not only on about 20 known ones. It leaves alone the app you are using, apps that play sound, Windows and your antivirus. It then says what it measured, also when nothing was gained.
 - Auto Boost tries again while memory stays full: after five minutes when it helped, after half an hour when there was nothing to free.
 
-**PhoneSend 2.5.0**
+**PhoneSend 2.5.1**
 - Setting it up is explained step by step in simple words, also the username that Telegram asks for, and the setup window comes up in front.
 
 **On the taskbar**

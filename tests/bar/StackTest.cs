@@ -293,6 +293,20 @@ static class StackTest
         held.Place.Drag(20 + over - held.Place.X, 4); Pump(900);
         held.Place.Drop(); held.Find(); Pump(300); All(); All();
         True(held.Place.Sharing == 2 && !held.Place.Behind, "together again for the next check");
+        var button = BarPlace.ButtonIsDown;
+        bool down = true;
+        int let = 0;
+        BarPlace.ButtonIsDown = delegate { return down; };
+        held.Place.LetGo = delegate { let++; held.Place.Drop(); };
+        held.Place.Grab(20);
+        held.Place.Drag(20 - 60, 4); Pump(600);
+        True(held.Place.Held && let == 0, "it stays in the hand as long as the button is down");
+        down = false; Pump(600);
+        True(!held.Place.Held && let == 1, "and is put down when the button is up, also when nothing said so");
+        held.Place.LetGo = null;
+        BarPlace.ButtonIsDown = button;
+        All();
+
         held.Place.Grab(20); // one press, held and dragged
         True(!held.Place.Twice, "one press after a drag is not a double-click");
         held.Place.Drag(20 - 60, 4); Pump(100);

@@ -89,6 +89,7 @@ sealed partial class BarPlace
     void Beating()
     {
         if (window == IntPtr.Zero || map == null) { Beat(false); return; }
+        if (Held && byHand && LetGo != null && !ButtonIsDown()) { LetGo(); return; }
         bool open = Open();
         if (open != openMarked)
         {
@@ -112,7 +113,7 @@ sealed partial class BarPlace
                 LookAtPointer();
             }
         }
-        if (Sharing < 2 && newsAsked == 0 && !(Held && aimed != null)) Beat(false); // one alone may be aiming
+        if (Sharing < 2 && newsAsked == 0 && !Held) Beat(false); // one alone may be in the hand
     }
 
     bool Pointed

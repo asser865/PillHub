@@ -2,6 +2,10 @@
 
 Small useful pills on your Windows taskbar, all in one app. Switch each one on or off, put it where you like, change how it looks, and update with one click. Free, no ads, nothing to sign up for.
 
+<p align="center">
+  <a href="https://github.com/asser865/PillHub/releases/download/store/PillHub-Setup.exe"><img src="docs/pictures/download.png" width="380" alt="Download Pill Hub for Windows 10 and 11"></a>
+</p>
+
 ![The Pill Hub window with the settings of the Net speed pill](docs/pictures/window.png)
 
 ## The pills
@@ -16,7 +20,7 @@ Small useful pills on your Windows taskbar, all in one app. Switch each one on o
 
 ## Install
 
-> **Version 1.5.0 is not out yet.** The download still gives an older version, without some of what you read here.
+> **Version 1.5.1 is not out yet.** The download still gives an older version, without some of what you read here.
 
 1. **[Download PillHub-Setup.exe](https://github.com/asser865/PillHub/releases/download/store/PillHub-Setup.exe)**
 2. Open it and click **Install**. It needs no administrator rights and nothing else.

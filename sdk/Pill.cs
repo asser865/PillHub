@@ -561,7 +561,7 @@ sealed class PillWindow : PillLayer
     IntPtr bar;       // the Windows taskbar, when the pill is on it
     bool inside;      // it lives inside that, and not on top
     readonly BarTone tone = new BarTone();
-    bool over, down, dragged, stopped;
+    bool over, down, dragged, stopped, closedIt; // closedIt: this press closed the panel
 
     public PillWindow(Pill pill)
     {
@@ -729,6 +729,13 @@ sealed class PillWindow : PillLayer
         return picture;
     }
 
+    void LetGo()
+    {
+        down = false;
+        EndDrag();
+        PillNative.ReleaseCapture();
+    }
+
     bool EndDrag()
     {
         if (!dragged) return false;
@@ -763,6 +770,7 @@ sealed class PillWindow : PillLayer
                     PillNative.TrackMouseEvent(ref t);
                     Draw();
                 }
+                if (down && (w.ToInt64() & 1) == 0) { LetGo(); return true; } // let go without a word
                 if (down && place.Drag(x, PillNative.Px(4)))
                 {
                     if (!dragged) { dragged = true; panel.Hide(); Draw(); }
@@ -775,6 +783,9 @@ sealed class PillWindow : PillLayer
                 place.Grab(x);
                 dragged = false;
                 down = true;
+                // the second press of a double-click may drag: the panel goes first, or its going takes the mouse away
+                closedIt = place.Twice && place.Sharing > 1 && panel.Visible;
+                if (closedIt) panel.Hide();
                 PillNative.SetCapture(Handle);
                 return true;
             case 0x202:
@@ -782,9 +793,9 @@ sealed class PillWindow : PillLayer
                 down = false;
                 bool moved = EndDrag();
                 PillNative.ReleaseCapture();
-                if (!moved) { pill.Click(); if (Handle != IntPtr.Zero) Redraw(); }
+                if (!moved && !closedIt) { pill.Click(); if (Handle != IntPtr.Zero) Redraw(); }
                 return true;
-            case 0x215: down = false; EndDrag(); return true;
+            case 0x215: if (down && BarPlace.ButtonIsDown()) return true; down = false; EndDrag(); return true; // still held: carry on
             case 0x205: OpenMenu(); return true;
             case 0x10: Application.ExitThread(); return true;
         }
