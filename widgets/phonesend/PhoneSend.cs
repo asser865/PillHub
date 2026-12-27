@@ -5116,7 +5116,8 @@ namespace PhoneSend
 
         private void Render()
         {
-            if (painter == null || window == null || !window.IsAlive) return;
+            // not while it is not seen: Windows puts what a hidden window draws on the taskbar all the same
+            if (painter == null || window == null || !window.IsAlive || spot.NoRoom) return;
             frame.Plate = style.Opacity(tone); // readable on a see-through bar too
             painter.Draw(surface.Graphics, frame);
             window.Present(surface, place, 255);

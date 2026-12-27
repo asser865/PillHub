@@ -693,7 +693,8 @@ sealed class PillWindow : PillLayer
 
     void Draw()
     {
-        if (W == 0 || H <= 0 || Handle == IntPtr.Zero) return;
+        // not while it is not seen: Windows puts what a hidden window draws on the taskbar all the same
+        if (W == 0 || H <= 0 || Handle == IntPtr.Zero || place.NoRoom) return;
         bool lit = over || place.Held;
         var style = pill.Settings.Appearance;
         tone.Sample = style.Back == "auto";
@@ -784,7 +785,7 @@ sealed class PillWindow : PillLayer
                 dragged = false;
                 down = true;
                 // the second press of a double-click may drag: the panel goes first, or its going takes the mouse away
-                closedIt = place.Twice && place.Sharing > 1 && panel.Visible;
+                closedIt = place.Twice && place.Sharing > 1 && panel.IsOpen;
                 if (closedIt) panel.Hide();
                 PillNative.SetCapture(Handle);
                 return true;

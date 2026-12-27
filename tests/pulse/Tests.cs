@@ -364,6 +364,29 @@ static class PulseTests
         Shoot(folder, "clean-large", new PanelState { Temp = never, Metrics = m, Auto = off, Cleans = true, Cleanup = CleanTest.At(Cleanup.Cleaning, sizes, apps, browsers, none, 0, 912, 0) }, 2f);
     }
 
+    // A pill that is not seen must not draw: inside the taskbar, Windows shows what a hidden window draws all the same.
+    static void Unseen()
+    {
+        const System.Reflection.BindingFlags inside = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        Paint.Scale = 1.25f;
+        var pulse = new Pulse(Path.Combine(Path.GetTempPath(), "PillUnseen-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".ini"));
+        typeof(Layer).GetMethod("Create", inside).Invoke(pulse, new object[] { "PulsePill unseen", 0x08000000 });
+        pulse.Slot = new Slot { W = 150, H = 40 };
+        object place = typeof(Pulse).GetField("place", inside).GetValue(pulse);
+        var hidden = typeof(BarPlace).GetProperty("NoRoom").GetSetMethod(true);
+        var draw = typeof(Pulse).GetMethod("Draw", inside);
+        Native.RECT box;
+        hidden.Invoke(place, new object[] { true });
+        draw.Invoke(pulse, null);
+        Native.GetWindowRect(pulse.Handle, out box);
+        Same(0, box.Right - box.Left, "a pill that is not seen puts nothing on the screen");
+        hidden.Invoke(place, new object[] { false });
+        draw.Invoke(pulse, null);
+        Native.GetWindowRect(pulse.Handle, out box);
+        Same(150, box.Right - box.Left, "and one that is seen does");
+        pulse.Destroy();
+    }
+
     // The window of the panel, never shown: a click in the middle of each part, in the points of the screen, does what the part is for.
     static void Clicks()
     {
@@ -471,6 +494,7 @@ static class PulseTests
         AppTests();
         CleanTest.Run(True);
         Clicks();
+        Unseen();
         RealApps();
         Pictures(args.Length > 0 ? args[0] : null);
         Console.WriteLine(bad == 0 ? "PulsePill: " + done + " checks passed" : "PulsePill: " + bad + " FAILED");

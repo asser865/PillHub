@@ -216,7 +216,8 @@ sealed class Pulse : Layer
     }
     void Draw()
     {
-        if(Slot.W<=0 || Handle==Zero) return;
+        // not while it is not seen: Windows puts what a hidden window draws on the taskbar all the same
+        if(Slot.W<=0 || Handle==Zero || place.NoRoom) return;
         var g=Surface(Slot.W,Slot.H);
         var design=new Design(g);
         if(Slot.Bar) style.Plate(g,Width/Paint.Scale,Height/Paint.Scale,6,tone);
