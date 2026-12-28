@@ -23,6 +23,7 @@ static class Program
     static int Main(string[] args)
     {
         string root = null, catalog = null, open = null, pill = null, trial = null, goOn = "", takenBack = null;
+        Version faulty = null;
         bool background = false, uninstall = false, quiet = false;
         int after = 0;
         for (int i = 0; i < args.Length; i++)
@@ -38,6 +39,7 @@ static class Program
             else if (args[i] == "--show" && next != null) { pill = next; i++; } // open the window at this pill
             else if (args[i] == "--go-on" && next != null) { goOn = next; i++; } // updates that the copy before did not finish
             else if (args[i] == "--taken-back") takenBack = "The new Pill Hub does not run on this PC, so the version you had is back.";
+            else if (args[i] == "--faulty" && next != null) { faulty = Manifest.ReadVersion(next); i++; }
             else if (args[i].EndsWith(".pill", StringComparison.OrdinalIgnoreCase)) open = Path.GetFullPath(args[i]);
         }
         Os.SetProcessDPIAware();
@@ -49,8 +51,13 @@ static class Program
         var site = Site.At(trial);
         if (uninstall) return Uninstall(site, root, quiet);
 
+        Log.File = Path.Combine(root, "log.txt");
+        var newVersion = new Trial(exe, Hub.Version, null);
+        if (!newVersion.Enter(args)) return 0; // the version from before has taken over
         EventWaitHandle begun;
         if (after != 0 && EventWaitHandle.TryOpenExisting(App.BegunName(after), out begun)) using (begun) begun.Set();
+        Log.WatchApp();
+        AppDomain.CurrentDomain.UnhandledException += delegate { newVersion.Crashed(); }; // before this line the copy that it follows looks after it
         using (var before = Os.Watched.Open(after)) // the copy that this one follows
             if (before != null) before.Ended(20000);
 
@@ -60,7 +67,7 @@ static class Program
             return 1;
         }
 
-        var hub = new Hub(root, exe) { CatalogUrl = catalog ?? Catalog, Site = site, Unfinished = goOn, HubProblem = takenBack };
+        var hub = new Hub(root, exe) { Trial = newVersion, Faulty = faulty, CatalogUrl = catalog ?? Catalog, Site = site, Unfinished = goOn, HubProblem = takenBack };
         if (trial != null) hub.RunKey = site.RunKey;
         bool first;
         using (new Mutex(true, @"Local\PillHub." + hub.Key, out first))
@@ -70,6 +77,7 @@ static class Program
             if (pill != null) hub.AskToShow(pill);
             if (!first)
             {
+                newVersion.NotCounted();
                 if (open != null) hub.AskToShow(open);
                 Os.AllowSetForegroundWindow(-1);
                 show.Set();
@@ -165,6 +173,7 @@ class App
     readonly string sameArgs;
     readonly MainThread main = new MainThread();
     readonly NotifyIcon icon = new NotifyIcon();
+    const string ReportSign = "?report"; // asked for in place of a pill; no pill can have this name
     bool wantWindow, quitting, again;
     object window;
 
@@ -181,7 +190,6 @@ class App
     public void Run(bool openWindow, string file)
     {
         Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e) { Log.Write(e.Exception); };
-        AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) { Log.Write("" + e.ExceptionObject); };
 
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("hub.ico")) icon.Icon = new Icon(stream, SystemInformation.SmallIconSize);
         icon.Text = "Pill Hub";
@@ -203,9 +211,11 @@ class App
         hub.Replaced += delegate { updated = true; OnMain(delegate { Leave(true); }); };
         var ear = ThreadPool.RegisterWaitForSingleObject(show, delegate { OnMain(OpenWindow); }, null, -1, false);
         var end = ThreadPool.RegisterWaitForSingleObject(quit, delegate { OnMain(delegate { Leave(false); }); }, null, -1, true); // the installer asks
-        SystemEvents.SessionEnding += delegate { hub.SigningOut(); };
+        SystemEvents.SessionEnding += delegate { hub.SigningOut(); hub.Trial.Fine(); };
         if (hub.HubProblem != null) icon.ShowBalloonTip(8000, "Pill Hub was put back", hub.HubProblem, ToolTipIcon.None);
+        else if (hub.Config.Mended != null) icon.ShowBalloonTip(8000, "Pill Hub", hub.Config.Mended, ToolTipIcon.None);
         hub.Begin();
+        var passed = new System.Threading.Timer(delegate { hub.Do(hub.Trial.Passed); }, null, Trial.Proven, Timeout.Infinite);
 
         wantWindow = openWindow || file != null;
         if (!wantWindow) Application.Run();
@@ -216,6 +226,8 @@ class App
             again |= !quitting;
         }
 
+        passed.Dispose();
+        hub.Trial.Fine(); // it ends because it was asked to
         ear.Unregister(null);
         end.Unregister(null);
         card.Drop(); // one that was not closed comes again from the next copy
@@ -229,7 +241,7 @@ class App
         hub.End(quitting && !again);
         if (!again) return;
         string next = sameArgs + (reopen ? "" : " --background") + (goOn.Length == 0 ? "" : " --go-on " + goOn) + " --after " + Process.GetCurrentProcess().Id;
-        if (!Begins(next, updated) && updated && hub.TakeBackUpdate()) Begins(next + " --taken-back", false);
+        if (!Begins(next, updated) && updated && Trial.PutOldBack(hub.Exe)) Begins(next + Trial.TakenBack(hub.Newer), false);
     }
 
     public static string BegunName(int before) { return @"Local\PillHub.Begun." + before; }
@@ -266,7 +278,7 @@ class App
         var w = new HubWindow(hub);
         window = w;
         w.Loaded += delegate { ShowWhatWasAsked(w); };
-        if (file == null && !hub.Config.Toured) w.Loaded += delegate { w.ShowTour(); };
+        if (file == null && !hub.Config.Toured) w.Loaded += delegate { w.Welcome(); };
         if (file != null) w.Loaded += delegate { w.AskToAdd(file); };
         app.Run(w);
         window = null;
@@ -295,6 +307,7 @@ class App
     {
         string what = hub.WhatToShow();
         if (what != null && what.EndsWith(".pill", StringComparison.OrdinalIgnoreCase)) w.AskToAdd(what);
+        else if (what == ReportSign) w.ShowReport();
         else w.ShowPill(what);
     }
 
@@ -334,6 +347,7 @@ class App
                 });
             }
         menu.Separator();
+        menu.Add("\uE939", "Report a problem", null, delegate { hub.AskToShow(ReportSign); OpenWindow(); });
         menu.Add("\uE8BB", "Quit", "closes all pills", delegate { Leave(false); });
         menu.Closed = delegate { foreach (var picture in pictures) picture.Dispose(); };
         menu.OpenAtPointer();

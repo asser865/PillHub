@@ -642,17 +642,6 @@ sealed class PillWindow : PillLayer
     }
     public void TogglePanel() { panel.Toggle(); }
 
-    static bool FullScreen()
-    {
-        int w = PillNative.GetSystemMetrics(0), h = PillNative.GetSystemMetrics(1);
-        IntPtr front = PillNative.GetForegroundWindow();
-        PillNative.RECT r;
-        if (front == IntPtr.Zero || PillNative.IsZoomed(front) || !PillNative.GetWindowRect(front, out r)
-            || r.Left > 0 || r.Top > 0 || r.Right < w || r.Bottom < h) return false;
-        string c = PillNative.ClassOf(front);
-        return c != "WorkerW" && c != "Progman" && c != "Shell_TrayWnd" && c != "Windows.UI.Core.CoreWindow";
-    }
-
     void Locate(bool draw)
     {
         if (place.Held || stopped) return;
@@ -668,7 +657,7 @@ sealed class PillWindow : PillLayer
         if (on != bar) { place.Leave(); bar = on; draw = true; }
         inside = map.HoldsPills;
         Attach(inside ? map.Tray : IntPtr.Zero);
-        if (!inside && FullScreen())
+        if (!inside && BarFilm.InFront())
         {
             panel.Hide();
             if (Visible) PillNative.ShowWindow(Handle, 0);
@@ -689,7 +678,7 @@ sealed class PillWindow : PillLayer
         if (draw || !Visible) Draw();
         if (!Visible) PillNative.ShowWindow(Handle, 8);
         if (inside) BarPlace.KeepOnTop(Handle);
-        else if (bar != IntPtr.Zero) PillNative.SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); // a click on the bar covers it
+        else if (bar != IntPtr.Zero) BarPlace.Raise(Handle); // a click on the bar covers it
         if (scaled) panel.Refresh();
     }
 
@@ -754,7 +743,7 @@ sealed class PillWindow : PillLayer
         var m = new PillMenu();
         pill.Menu(m);
         PillLines.Place(m.Shown, true, place.Locked, place.HasHome, place.SetLocked, place.Reset);
-        PillLines.Stack(m.Shown, place.Sharing > 1, place.Stack != 0, !place.Quiet, delegate(bool on) { place.SetQuiet(!on); }, place.TakeOut);
+        PillLines.Stack(m.Shown, place.Sharing > 1, place.CanTakeOut, !place.Quiet, delegate(bool on) { place.SetQuiet(!on); }, delegate { place.TakeOut(); });
         PillLines.End(m.Shown, Path.GetFileName(Pill.Folder), pill.Name, pill.Quit);
         m.After = Redraw;
         m.Shown.Open(Handle);

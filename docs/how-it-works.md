@@ -21,10 +21,24 @@ In the background it is only an icon by the clock. The window needs WPF, which i
 | `Model.cs` | Reading `widget.json`, settings files and `hub.json` |
 | `OnBar.cs` | Where the pills lie now; Lock all |
 | `Window.cs`, `Pages.cs` | The window and its pages |
+| `Guide.cs`, `GuideLook.cs`, `Before.cs` | The guide: its steps, how it looks, and putting the pills back after it |
+| `Asking.cs` | What a pill has to know once, asked outside the guide |
 | `Layout.cs` | The edges that every page stands on: sections, lines and their controls. And the wheel |
 | `Look.cs`, `Theme.xaml` | Colours from Windows; the controls |
 
-`hub/Appearance.cs` is the page **Appearance**: one place for the look of every taskbar pill that has these settings. `look` in `hub.json` names the chosen pills, such as `netspeed/speed`; without it every pill is chosen, also one added later. A choice is written to each chosen pill, only the key that was changed, once for each program. Where the chosen pills differ, no value is shown. Contrast and outline are drawn in `shared/BarText.cs`, where every pill writes its letters.
+`hub/Window.cs` is the window: the bar at the top, the open pill at the left with the names of its pages, and the page. `hub/Pages.cs` has the pages. `PagesOf` makes their order from `widget.json`: how it works, the groups of settings, **Look**, **Taskbar**. `hub/Look.cs` has all colours; each pill names its own light in `widget.json`. `hub/Glass.cs` draws the ground: the light is drawn small for each colour, softened, and put together with the panes and their shadows as one picture for each size of the window. The hub draws without the graphics card, so a blur of WPF would be far too slow.
+
+`hub/UpdatesPage.cs` has the pages Updates and Help. The lines of the updates stay while they work, and only their words and bars change (`moving`).
+
+`hub/Carry.cs` is dragging on the bar of the window. The hub moves nothing itself: it sends the pill `PillHub.Put` with the window of another pill and how it wants to lie there (1 before it, 2 after it, 3 onto it, and 4 more for the whole stack). The pill works out its place with `Put` in `shared/BarCarry.cs`, or leaves everything as it was when there is no room. A pill that knows this message says so with the number 16 in `PillHub.Pill`; for an older one the window says that it needs an update. Which pills share a place is read from `PillHub.Shares`, `PillHub.Place` and `PillHub.Front`.
+
+`hub/Guide.cs` is the guide for somebody new. It keeps no list of what was clicked: at every look (twice a second while it is open) it reads which pills are on, how they lie and how they look, and decides from that whether the step is done. So it does not matter where it was done. The first step depends on the pills that are there: none begins with switching on, one with a second pill, more with a stack, and when all share one stack, with taking one out. A step that cannot be done with these pills is left out.
+
+`hub/Before.cs` keeps how the pills were when the guide was opened by somebody who has pills: which are on, their homes, stacks and locks, and their look. It stands in `hub.json` as `guide` until the guide is over. When the window closes in the middle the pills are put back, and after a crash the next start of the hub does it. The hub asks each pill with `PillHub.NewHome`, `PillHub.Stack` and `PillHub.Lock`, and looks whether it is there. `toured` is saved when the guide is finished or skipped.
+
+`hub/Frame.cs` gives the window its round corners. Windows 11 does that itself; before it the window is a see-through one, and the ground from `Glass.cs` has the corners cut out.
+
+`hub/Appearance.cs` is the look of the pills: on the page **Look** of each, and for all together in the settings. A choice for all is written to every pill, only the key that was changed, once for each program. Where the pills differ, no value is shown. Contrast and outline are drawn in `shared/BarText.cs`, where every pill writes its letters.
 
 The hub collects changes by program, writes once per file and signals each program once. A shared file lock lets a position save keep the latest settings. PhoneSend reads its options again and updates its existing window.
 
@@ -48,31 +62,46 @@ Every pill runs the same arithmetic (`shared\BarArrange.cs`) on the same facts, 
 - **Never moved:** it lines up beside the clock, or beside Start.
 - **Full bar:** on the Windows taskbar one pill joins the pill beside it, and they share one place (a stack). It is one that was never moved before one that was, otherwise the one with the later name, and never a locked one. One that finds nobody to join, or a full dock, is left out. All come apart when there is room.
 - **Shared place:** pills with the same `PillHub.Stack` share one also when there is room: the user put them there. The one with the newest `PillHub.News` is seen, else the highest `PillHub.Turn`. `shared\BarStack.cs` draws the dots and the card, and turns through them. A pill made with `sdk\Pill.cs` takes part by itself.
+- **Leaving a stack** (`shared\BarCarry.cs`): the press after a click takes one pill, also as a double click, on the bar or on its row of the card. Until it is let go it only carries the mark `PillHub.Hand`, and the others lie as if it were not there. Its stack, turn and home change when the drop is accepted, so Escape, a drop beside the bar, a full bar or a program that ends in between change nothing. The frame that shows the place is worked out by the same arithmetic as the drop.
 
 The facts are read from the bar and from marks that each pill puts on its own window:
 
 | Window property | Holds |
 | --- | --- |
-| `PillHub.Pill` | 1 locked, 2 never moved, 4 likes the start, 8 on the dock |
+| `PillHub.Pill` | 1 locked, 2 never moved, 4 likes the start, 8 on the dock, 16 knows `PillHub.Put`, 32 can forget that it was moved |
 | `PillHub.Home`, `PillHub.Width` | Its home and width, plus 2^24 so that zero is not "missing" |
 | `PillHub.NoRoom` | It is there only while the pill is hidden because the bar is full |
 | `PillHub.Stack`, `PillHub.Turn` | With whom the user put it together, and how far in front it is |
 | `PillHub.News`, `PillHub.Open`, `PillHub.Card` | It has something to say; a panel or menu of it is open; it shows the card of the shared place |
+| `PillHub.Hand` | It is in the user's hand, taken from its stack: the others do not count it |
+| `PillHub.Shares` | It shares its place (1), and there is room for it beside the others (2). The hub reads it |
 | `PillHub.Wheel` | When the wheel last turned this shared place: it turns once in 400 ms |
 | `PillHub.Part` | A window of a pill that is not the pill (the dots, the card): nobody places around it |
 
 | Message (registered) | Means |
 | --- | --- |
 | `PillHub.Look` | Something changed, look again |
-| `PillHub.NewHome` | You have another home |
+| `PillHub.NewHome` | You have another home; -1: as if you were never moved |
 | `PillHub.Lock` | Lock (1) or unlock (0) |
 | `PillHub.Tone` | The bar behind the pills became dark or light |
 | `PillHub.Stack` | You now belong to this stack, this far in front |
+| `PillHub.TakeOut` | Leave your stack, as for "Move to taskbar" in the menu |
 | `PillHub.Face`, `PillHub.LightFace`, `PillHub.NoFace` | Draw your row of the card (on a dark or a light bar), and take it away |
 
 `shared\BarPlace.cs` reads the bar and moves the window. While dragging it only moves the window: nothing is drawn again, so it follows the pointer.
 
-On Windows 10 a pill is a child of the taskbar, so open apps and the Start menu never cover it. On Windows 11 it lies on top. When the Rusty Files dock is there, the pills go to the dock and take its look. Only windows of `rustyfiles.exe` count as the dock.
+On Windows 10 a pill is a child of the taskbar, so open apps and the Start menu never cover it. On Windows 11 it lies on top, and the taskbar owns it (`BarPlace.Find` sees to that): Windows keeps such a window above its owner, also when the taskbar is clicked or Search opens. If the bar covers it all the same, it comes up again. A pill on top hides for a film or a game; `BarFilm` in `shared\BarPlace.cs` decides for all pills what counts as one. Search, Start and Task View do not.
+
+When the Rusty Files dock is there, the pills go to the dock and take its look. Only windows of `rustyfiles.exe` count as the dock.
+
+## When something goes wrong
+
+- **Settings of the hub:** `hub.json.before` is the file before the last change. A `hub.json` that cannot be read is kept as `hub.json.damaged`, and the one before counts. It has a number for its format. What a newer hub has written and this one does not know is kept. A step to a new format that fails (`Config.Steps`) leaves the file as it was.
+- **Files of the pills:** `SafeFile` writes a new file and swaps it in one step, so a program that is ended in between leaves the old one or the new one. Values that cannot be read are the usual ones.
+- **Pills:** `Runner.cs` starts one that crashed again, three times in ten minutes. One whose window does not answer for about 15 seconds is ended and started again.
+- **A new version of the hub:** `Trial.cs` keeps the program from before as `PillHub.exe.old` until the new one has run for two minutes, and counts its starts in `PillHub.exe.starts`. A crash starts it again at once. After three starts that went wrong, the one from before takes its place, says so, and does not offer that version again. This happens before settings, window or internet are touched.
+- **Report:** `Report.cs` writes a text with the user's words and, if they agree, the exact build (`1.5.2+4675658`: the commit), Windows, the pills and the last 60 lines of the log. `Report.Clean` takes out names, folders, addresses and keys. The hub sends nothing: the user copies the text.
+- **Log:** `log.txt` of the hub, and `error.txt` of Net speed and PulsePill. `shared\Journal.cs` writes one line for each event, with tabs between time, version, build of Windows, component, kind and text. The kinds of failures are `pill-crash`, `pill-hang`, `pill-start`, `app-crash`, `update` and `error`; the rest is `note`.
 
 ## See-through taskbars
 

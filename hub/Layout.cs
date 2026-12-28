@@ -8,77 +8,14 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
-// Every page stands on the same few edges, whatever pill it is about: the name of a section, its settings beside it, and
-// their controls in one column that ends where the page ends. In a narrow window the name stands above its settings.
-class Section : Panel
-{
-    public const double Most = 920;                 // a page is never wider, or a label would be far from its control
-    const double Least = 640, Between = 32, Below = 14; // Least: with less room the name goes on top
-
-    // how wide the column of the names is, or 0 when they stand on top
-    public static double Names(double all) { return all < Least ? 0 : Math.Round(Math.Min(228, Math.Max(180, all * 0.25))); }
-
-    readonly TextBlock name;
-    readonly StackPanel lines;
-
-    public Section(UIElement words, TextBlock name, StackPanel lines)
-    {
-        this.name = name;
-        this.lines = lines;
-        Children.Add(words);
-        Children.Add(lines);
-    }
-
-    protected override Size MeasureOverride(Size room)
-    {
-        double names = Names(room.Width);
-        Children[0].Measure(new Size(names == 0 ? room.Width : names, double.PositiveInfinity));
-        lines.Measure(new Size(names == 0 ? room.Width : room.Width - names - Between, double.PositiveInfinity));
-        double words = Children[0].DesiredSize.Height, all = lines.DesiredSize.Height;
-        return new Size(room.Width, names == 0 ? words + Below + all : Math.Max(words + 10, all + 2)); // room to move them by, see below
-    }
-
-    protected override Size ArrangeOverride(Size size)
-    {
-        double names = Names(size.Width), words = Children[0].DesiredSize.Height;
-        if (names == 0)
-        {
-            Children[0].Arrange(new Rect(0, 0, size.Width, words));
-            lines.Arrange(new Rect(0, words + Below, size.Width, lines.DesiredSize.Height));
-            return size;
-        }
-        double x = names + Between, down = 0;
-        lines.Arrange(new Rect(x, 0, size.Width - x, lines.DesiredSize.Height));
-        // the name stands on the same line as the first words beside it, though its letters are larger
-        var label = lines.Children.Count == 0 ? null : First(lines.Children[0]);
-        if (label != null) down = Math.Round(label.TransformToAncestor(lines).Transform(new Point()).Y + label.BaselineOffset - name.BaselineOffset);
-        if (down < 0) lines.Arrange(new Rect(x, -down, size.Width - x, lines.DesiredSize.Height));
-        Children[0].Arrange(new Rect(0, Math.Max(0, down), names, words));
-        return size;
-    }
-
-    // the first words that are not those of a button
-    static TextBlock First(DependencyObject of)
-    {
-        if (of is TextBlock) return (TextBlock)of;
-        if (of is Control) return null;
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(of); i++)
-        {
-            var found = First(VisualTreeHelper.GetChild(of, i));
-            if (found != null) return found;
-        }
-        return null;
-    }
-}
-
 // A setting: its words, and its control. What has several parts fills the column of the controls, so that they all begin and
 // end together; a switch or a button stands at its end.
 class Line : Panel
 {
-    const double Between = 24, Least = 32; // as high as a button, also with a switch, so that all lines are equally far apart
+    const double Between = 24, Least = 38; // as high as a button, also with a switch, so that all lines are equally far apart
     readonly bool fills;
 
-    public static double Control(double all) { return Math.Round(Math.Min(300, Math.Max(240, all * 0.5))); }
+    public static double Control(double all) { return Math.Round(Math.Min(330, Math.Max(240, all * 0.5))); }
 
     public Line(UIElement words, UIElement control, bool fills)
     {

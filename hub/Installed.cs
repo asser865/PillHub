@@ -152,6 +152,7 @@ static class Installed
         }
         foreach (var name in names) Replace(Path.Combine(staged, name), Path.Combine(site.Folder, name));
         Directory.Delete(staged, true);
+        Trial.Forget(site.Exe); // of an update from before
         progress(90);
 
         Directory.CreateDirectory(site.Menu);
@@ -267,9 +268,9 @@ static class Installed
             }
         string cache = Path.Combine(root, "cache");
         if (Directory.Exists(cache)) Directory.Delete(cache, true);
-        foreach (var name in new[] { "PillHub.exe.config", "PillHub.exe.old", "log.txt" }) File.Delete(Path.Combine(root, name));
+        foreach (var name in new[] { "PillHub.exe.config", "PillHub.exe.old", "PillHub.exe.bad", "PillHub.exe.starts", "log.txt" }) File.Delete(Path.Combine(root, name));
         if (settingsToo && Directory.Exists(widgets)) Directory.Delete(widgets, true);
-        if (settingsToo) foreach (var name in new[] { "hub.json", "hub.json.before", "hub.json.new" }) File.Delete(Path.Combine(root, name));
+        if (settingsToo) foreach (var name in new[] { "hub.json", "hub.json.before", "hub.json.new", "hub.json.before.new", "hub.json.damaged" }) File.Delete(Path.Combine(root, name));
         string moved = Path.Combine(root, "moved"); // startup shortcuts of copies that moved in
         if (settingsToo && Directory.Exists(moved)) Directory.Delete(moved, true);
         Registry.CurrentUser.DeleteSubKeyTree(site.UninstallKey, false);

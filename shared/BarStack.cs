@@ -41,15 +41,19 @@ sealed partial class BarPlace
     bool dotsLight;
     BarPill aimed;                 // the pill under the one in the hand
     int aimedAt;
-    bool armed, openMarked, faceLight;
+    bool armed, openMarked, faceLight, faceBehind;
 
     // a window of this program has the keyboard: the usual sign that a panel is open
     public static bool OwnWindowInFront()
     {
-        uint process;
         IntPtr front = BarApi.GetForegroundWindow();
-        if (front == IntPtr.Zero) return false;
-        BarApi.GetWindowThreadProcessId(front, out process);
+        return front != IntPtr.Zero && IsOwn(front);
+    }
+
+    internal static bool IsOwn(IntPtr window)
+    {
+        uint process;
+        BarApi.GetWindowThreadProcessId(window, out process);
         return process == OwnProcess;
     }
 
@@ -66,13 +70,23 @@ sealed partial class BarPlace
         area = new Rectangle(me.PlaceX, map.Bar.Top + (map.Bar.Height - high) / 2, me.PlaceWidth, high);
         locked = Sharing > 1 && map.Pills.Exists(delegate(BarPill p) { return p.PlaceX == me.PlaceX && p.Sharing > 1 && p.Fixed; });
 
-        if (Sharing > 1 && !Behind && !me.NoRoom && !Held) ShowDots();
+        if (Sharing > 1 && !Behind && !me.NoRoom && !Held && (map.HoldsPills || !BarFilm.InFront())) ShowDots();
         else if (dots != null)
         {
             if (Sharing > 1) dots.Hide();
             else { dots.Destroy(); dots = null; }
         }
+        CanTakeOut = Sharing > 1 && !OnDock && FitsBeside();
+        int shares = Sharing < 2 ? 0 : CanTakeOut ? 2 : 1;
+        if (shares != BarApi.Read(window, BarMap.SharesMark, 0))
+            if (shares != 0) BarApi.Write(window, BarMap.SharesMark, shares); else BarApi.RemoveProp(window, BarMap.SharesMark);
+        if (shares != 0)
+        {
+            if (BarApi.Read(window, BarMap.PlaceMark, int.MinValue) != me.PlaceX) BarApi.Write(window, BarMap.PlaceMark, me.PlaceX);
+            if (BarApi.Read(window, BarMap.FrontMark, -1) != (Behind ? 0 : 1)) BarApi.Write(window, BarMap.FrontMark, Behind ? 0 : 1);
+        }
         if (Sharing < 2) { CloseFaces(); if (newsUntil != 0) EndNews(false); }
+        else if (face != null && Behind != faceBehind) DrawFace(); // which one is marked on the card
         Beat(Sharing > 1 || newsAsked != 0);
     }
 
@@ -90,6 +104,9 @@ sealed partial class BarPlace
     {
         if (window == IntPtr.Zero || map == null) { Beat(false); return; }
         if (Held && byHand && LetGo != null && !ButtonIsDown()) { LetGo(); return; }
+        if (row && byHand && !ButtonIsDown()) { RowReleased(); return; }
+        if ((Held || row) && Escaped()) { Cancel(); return; }
+        KeepChosen();
         bool open = Open();
         if (open != openMarked)
         {
@@ -99,8 +116,8 @@ sealed partial class BarPlace
         if (newsAsked != 0) ComeForward();
         if (newsUntil != 0 && Now - newsUntil >= 0 && !Pointed && !AnyOpen()) EndNews(true);
         if (armed || aimed == null) { }
-        else if (Held && Now - aimedAt >= Held500) Arm();
-        if (face != null && card == null && !map.Pills.Exists(delegate(BarPill p) { return BarApi.Read(p.Window, BarMap.CardMark, 0) != 0; }))
+        else if ((Held || row) && Now - aimedAt >= Held500) { HideLanding(); Arm(); }
+        if (face != null && !row && card == null && !map.Pills.Exists(delegate(BarPill p) { return BarApi.Read(p.Window, BarMap.CardMark, 0) != 0; }))
             DropFaces(); // the pill that showed the card has gone
         if (face != null && ++ticks % 4 == 0) DrawFace(); // all of them stay up to date
         if (!Behind && Sharing > 1)
@@ -109,19 +126,24 @@ sealed partial class BarPlace
             if (!BarApi.IsWindowVisible(window)) { CloseFaces(); if (dots != null) dots.Hide(); }
             else
             {
-                if (!Held && !NoRoom) ShowDots();
+                if (!Held && !NoRoom)
+                {
+                    if (!map.HoldsPills && !open && Covered(window, map.Tray)) Raise(window);
+                    ShowDots();
+                }
                 LookAtPointer();
             }
         }
-        if (Sharing < 2 && newsAsked == 0 && !Held) Beat(false); // one alone may be in the hand
+        else if (card != null && Sharing > 1) LookAtPointer(); // another one was chosen on it: it stays while the pointer does
+        if (Sharing < 2 && newsAsked == 0 && !Held && !row) Beat(false); // one alone may be in the hand
     }
 
     bool Pointed
     {
         get
         {
-            BarApi.Spot at;
-            return BarApi.GetCursorPos(out at) && area.Contains(at.X, at.Y);
+            var at = Pointer();
+            return area.Contains(at.X, at.Y);
         }
     }
 
@@ -243,24 +265,7 @@ sealed partial class BarPlace
         Changed();
     }
 
-    // ---- taking out, and putting together by hand ----
-
-    public void TakeOut()
-    {
-        if (window == IntPtr.Zero || map == null || Stack == 0) return;
-        BarPill me;
-        Members(out me);
-        int beside = me.PlaceX + me.PlaceWidth + map.Facts.Gap;
-        LeaveStack();
-        CloseFaces();
-        if (!Locked) Home = Part(beside); // next to the place it leaves
-        Tell();
-        TellOthers(lookMessage);
-        Changed();
-        Look();
-    }
-
-    // ---- held still, it comes out ----
+    // ---- held still, it comes out (BarCarry) ----
 
     internal static int HoldFor = 500; // milliseconds
     internal static Func<BarApi.Spot> Pointer = delegate { BarApi.Spot at; BarApi.GetCursorPos(out at); return at; };
@@ -274,7 +279,7 @@ sealed partial class BarPlace
     void Hold()
     {
         LetHold();
-        if (Sharing < 2 || Stack == 0 || !CanDrag) return;
+        if (Sharing < 2 || !CanDrag) return;
         pressedOn = Pointer();
         if (heldLong == null) heldLong = delegate { Lift(); };
         holding = BarApi.SetTimer(IntPtr.Zero, IntPtr.Zero, (uint)HoldFor, heldLong);
@@ -294,33 +299,15 @@ sealed partial class BarPlace
         int shake = (int)Math.Round(5 * map.Scale);
         if (Math.Abs(at.X - pressedOn.X) > shake || Math.Abs(at.Y - pressedOn.Y) > shake) return; // let go and gone elsewhere
         X = ShownX;
-        CloseFaces();
-        if (dots != null) dots.Hide();
-        if (!LeaveStack()) return;
+        Escaped(); // what was pressed before does not count
+        if (!TakeApart()) return;
         byHand = lifted = Held = true;
         gliding = false;
-        Sharing = 1;
-        Tell();
-        TellOthers(lookMessage);
-        Changed();
-        var now = Again(map); // the others take their places without it, so that it can be put back onto them
-        if (now != null) { BarArrange.All(now.Pills, now.Facts); map = now; }
         area = new Rectangle(X, area.Y, width, area.Height);
         Ring(new Rectangle(X - 2, area.Y, width + 4, area.Height), CardColour(LightBar())); // lifted: what lies under it is hidden
         Beat(true);
+        Leash(true);
         if (Lifted != null) Lifted();
-    }
-
-    // the others of its stack stay together without it
-    bool LeaveStack()
-    {
-        if (window == IntPtr.Zero || map == null || Stack == 0) return false;
-        BarPill me;
-        int key = Stack;
-        var left = Members(out me).FindAll(delegate(BarPill p) { return p.Window != window && p.Stack == key; });
-        if (left.Count == 1) Give(left[0], 0, 0); // one alone is no stack
-        Stack = Turn = 0;
-        return true;
     }
 
     // Where the pill in the hand is over the middle of another, that one is aimed at; held there a moment it takes it.
@@ -366,9 +353,9 @@ sealed partial class BarPlace
                     using (var pen = new Pen(Color.FromArgb(255, 0x33, 0x8C, 0xED), ring)) g.DrawPath(pen, path);
                 }
             }
-            outline.Show(picture, at.Location, map.HoldsPills ? map.Tray : IntPtr.Zero);
+            outline.Show(picture, at.Location, map.HoldsPills ? map.Tray : IntPtr.Zero, OwnerOn(map));
         }
-        BarApi.SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // the one in the hand stays on top
+        BarApi.SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200); // the one in the hand stays on top
     }
 
     void LetAim()
@@ -386,7 +373,7 @@ sealed partial class BarPlace
     }
 
     // the pill in the hand was let go over one that it was aimed at
-    bool Join()
+    bool Join(bool alone = false)
     {
         if (!armed || aimed == null) { LetAim(); return false; }
         var into = aimed;
@@ -397,7 +384,7 @@ sealed partial class BarPlace
         var me = now.Find(window);
         var target = now.Find(into.Window);
         if (me == null || target == null) return false;
-        var mine = now.Pills.FindAll(delegate(BarPill p) { return p.PlaceX == me.PlaceX && !p.NoRoom; });
+        var mine = now.Pills.FindAll(delegate(BarPill p) { return alone ? p == me : p.PlaceX == me.PlaceX && !p.NoRoom; });
         var theirs = now.Pills.FindAll(delegate(BarPill p) { return p.PlaceX == target.PlaceX && !p.NoRoom; });
         int key = target.Stack != 0 ? target.Stack : ((Now ^ (int)window.ToInt64()) & 0x3FFFFF) | 1;
         int home = target.Fixed ? target.Home : target.PlaceX, top = 0;
@@ -431,7 +418,7 @@ sealed partial class BarPlace
         int wide = map.Facts.Dots;
         bool light = LightBar();
         // moving a window in the bar wakes all pills, and this is asked four times a second
-        if (dots != null && dots.Visible && area == dotsAt && Sharing == dotsFor && dot == dotsOn && light == dotsLight) { dots.KeepUp(); return; }
+        if (dots != null && dots.Visible && area == dotsAt && Sharing == dotsFor && dot == dotsOn && light == dotsLight) { dots.KeepUp(map.Tray); return; }
         dotsAt = area;
         dotsFor = Sharing;
         dotsOn = dot;
@@ -458,7 +445,7 @@ sealed partial class BarPlace
                     using (var fill = new SolidBrush(Color.FromArgb(i == dot ? 240 : 105, ink))) g.FillEllipse(fill, at);
                 }
             }
-            dots.Show(picture, new Point(area.Right - wide, area.Top), map.HoldsPills ? map.Tray : IntPtr.Zero);
+            dots.Show(picture, new Point(area.Right - wide, area.Top), map.HoldsPills ? map.Tray : IntPtr.Zero, OwnerOn(map));
         }
     }
 
@@ -467,11 +454,11 @@ sealed partial class BarPlace
     // Pointed at for a moment, the place shows all of its pills in a small card above; it goes when the pointer has left both.
     void LookAtPointer()
     {
-        BarApi.Spot at;
-        if (!BarApi.GetCursorPos(out at)) return;
+        var at = Pointer();
         bool down = BarApi.GetAsyncKeyState(1) < 0 || BarApi.GetAsyncKeyState(2) < 0;
         if (card == null || !card.Visible)
         {
+            if (map.Pills.Exists(delegate(BarPill p) { return p.Window != window && BarApi.Read(p.Window, BarMap.CardMark, 0) != 0; })) return; // another one shows it
             pointedFor = area.Contains(at.X, at.Y) && !down && !Held && !AnyOpen() ? pointedFor + 1 : 0;
             if (pointedFor >= 2) OpenCard();
             return;
@@ -490,7 +477,7 @@ sealed partial class BarPlace
         float scale = map.Scale;
         int pad = (int)(6 * scale), gap = (int)(4 * scale), row = area.Height + (int)(6 * scale), widest = 0;
         foreach (var p in members) widest = Math.Max(widest, p.Width);
-        var size = new Size(widest + 2 * pad + (int)(12 * scale), members.Count * row + (members.Count - 1) * gap + 2 * pad);
+        var size = new Size(widest + 2 * pad + (int)(12 * scale) + ButtonRoom, members.Count * row + (members.Count - 1) * gap + 2 * pad);
         bool below = map.Bar.Top <= 0;
         cardArea = new Rectangle(new Point(Math.Max(map.Bar.Left + pad, Math.Min(area.Right - size.Width, map.Bar.Right - size.Width - pad)),
             below ? map.Bar.Bottom + (int)(8 * scale) : map.Bar.Top - size.Height - (int)(8 * scale)), size);
@@ -532,9 +519,12 @@ sealed partial class BarPlace
         if (face == null)
         {
             face = new BarPart();
-            face.Click = Chosen;
+            face.Click = RowClicked;
+            face.Press = RowPressed;
+            face.Move = RowMoved;
+            face.Release = RowReleased;
             face.Wheel = delegate(int step) { Wheeled(step); };
-            face.Hover = delegate { DrawFace(); };
+            face.Hover = delegate { onButton = face != null && face.Pointed && OnButton(Pointer()); DrawFace(); };
         }
         DrawFace();
         Beat(true);
@@ -544,10 +534,8 @@ sealed partial class BarPlace
     {
         if (face == null || map == null) return;
         float scale = map.Scale;
-        int row = area.Height + (int)(6 * scale), widest = width;
-        foreach (var p in map.Pills)
-            if (p.PlaceX == area.X && p.Sharing > 1) widest = Math.Max(widest, p.Width);
-        var size = new Size(widest + (int)(12 * scale), row);
+        faceBehind = Behind;
+        var size = new Size(row ? face.Width : FaceWidth, area.Height + (int)(6 * scale));
         using (var picture = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb))
         {
             using (var g = Graphics.FromImage(picture))
@@ -559,8 +547,11 @@ sealed partial class BarPlace
                 using (var back = new SolidBrush(face.Pointed ? (faceLight ? Color.FromArgb(0xE4, 0xEA, 0xF4) : Color.FromArgb(0x3A, 0x3A, 0x40))
                     : Behind ? CardColour(faceLight) : faceLight ? Color.FromArgb(0xD2, 0xE3, 0xF5) : Color.FromArgb(0x2B, 0x36, 0x49)))
                     g.FillPath(back, path);
-                using (var shown = Face == null ? null : Face(faceLight))
-                    if (shown != null) g.DrawImageUnscaled(shown, (size.Width - shown.Width) / 2, (size.Height - shown.Height) / 2);
+                if (onButton) DrawButtonName(g, size);
+                else
+                    using (var shown = Face == null ? null : Face(faceLight))
+                        if (shown != null) g.DrawImageUnscaled(shown, (size.Width - ButtonRoom - shown.Width) / 2, (size.Height - shown.Height) / 2);
+                if (!row) DrawButton(g, size);
             }
             face.Show(picture, new Point(faceX, faceY), IntPtr.Zero);
         }
@@ -572,16 +563,14 @@ sealed partial class BarPlace
     {
         BarPill me;
         var members = Members(out me);
-        CloseFaces();
-        foreach (var p in members)
-            if (p.Window != window) BarApi.PostMessage(p.Window, noFaceMessage, IntPtr.Zero, IntPtr.Zero);
-        Bring(members, me);
+        Bring(members, me); // the card stays until the pointer leaves it, for the press that may follow
+        Choose();
     }
 
     // the one that opened the card closes it, and tells the others to take their rows away
-    void CloseFaces()
+    void CloseFaces(bool all = false) // all: also when another pill has opened it, because this one leaves
     {
-        bool mine = card != null;
+        bool mine = card != null || all;
         DropFaces();
         if (!mine || map == null) return;
         foreach (var p in map.Pills)
@@ -591,7 +580,7 @@ sealed partial class BarPlace
     void DropFaces()
     {
         pointedFor = awayFor = 0;
-        if (face != null) { face.Destroy(); face = null; }
+        if (face != null && !row) { face.Destroy(); face = null; onButton = rowDown = false; } // one that is carried stays in the hand
         if (card == null) return;
         card.Destroy();
         card = null;
@@ -628,7 +617,7 @@ sealed partial class BarPlace
         if (dots != null) { dots.Destroy(); dots = null; }
         DropRing();
         if (window != IntPtr.Zero)
-            foreach (var name in new[] { BarMap.StackMark, BarMap.TurnMark, BarMap.NewsMark, BarMap.OpenMark, BarMap.WheelMark }) BarApi.RemoveProp(window, name);
+            foreach (var name in new[] { BarMap.StackMark, BarMap.TurnMark, BarMap.NewsMark, BarMap.OpenMark, BarMap.WheelMark, BarMap.SharesMark, BarMap.PlaceMark, BarMap.FrontMark }) BarApi.RemoveProp(window, name);
         Sharing = 1;
         Behind = openMarked = armed = false;
         aimed = null;
@@ -656,6 +645,9 @@ sealed class BarPart
     public Action Click = delegate { };
     public Action<int> Wheel = delegate { };
     public Action Hover = delegate { };
+    public Action Press, Move = delegate { }; // with Press it keeps the mouse while the button is down
+    public Func<bool> Release;                // true: it was carried, so it is no click
+    public int Width { get { return lies.Width; } }
     internal static Action<BarPart, Bitmap, Point> Drawn; // only the tests set it: what was put on the screen, and where
     public bool Pointed { get; private set; }
     public bool Visible { get; private set; }
@@ -668,17 +660,18 @@ sealed class BarPart
 
     delegate IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l);
 
-    // "at" is on the screen, also inside another window
-    public void Show(Bitmap picture, Point at, IntPtr parent)
+    // "at" is on the screen, also inside another window; "owner": the window that it lies on top of
+    public void Show(Bitmap picture, Point at, IntPtr parent, IntPtr owner = default(IntPtr))
     {
         if (window != IntPtr.Zero && parent != inside) Destroy();
         if (window == IntPtr.Zero) Create(parent);
         if (window == IntPtr.Zero) return;
+        if (parent == IntPtr.Zero && BarApi.SetOwner(window, owner) && Visible) Raise();
         var spot = new BarApi.Spot { X = at.X, Y = at.Y };
         if (inside != IntPtr.Zero) ScreenToClient(inside, ref spot);
         var goes = new Rectangle(spot.X, spot.Y, picture.Width, picture.Height);
         if (!Visible || goes != lies)
-            BarApi.SetWindowPos(window, inside != IntPtr.Zero ? IntPtr.Zero : new IntPtr(-1), spot.X, spot.Y, picture.Width, picture.Height, 0x0010 | 0x0040);
+            BarApi.SetWindowPos(window, inside != IntPtr.Zero ? IntPtr.Zero : new IntPtr(-1), spot.X, spot.Y, picture.Width, picture.Height, 0x0010 | 0x0040 | 0x0200);
         lies = goes;
         var size = new BarApi.Spot { X = picture.Width, Y = picture.Height };
         var from = new BarApi.Spot();
@@ -694,8 +687,22 @@ sealed class BarPart
         if (Drawn != null) Drawn(this, picture, at);
     }
 
-    // other parts of the taskbar can come to lie over it
-    public void KeepUp() { if (inside != IntPtr.Zero && Visible) BarPlace.KeepOnTop(window); }
+    // carried by the hand: nothing is drawn again
+    public void MoveTo(int x, int y)
+    {
+        if (window == IntPtr.Zero || inside != IntPtr.Zero) return;
+        lies.Location = new Point(x, y);
+        BarApi.SetWindowPos(window, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);
+    }
+
+    public void Raise() { if (window != IntPtr.Zero) BarApi.SetWindowPos(window, inside != IntPtr.Zero ? IntPtr.Zero : new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200); }
+
+    // the taskbar, or other parts of it, can come to lie over it
+    public void KeepUp(IntPtr tray)
+    {
+        if (!Visible) return;
+        if (inside != IntPtr.Zero) BarPlace.KeepOnTop(window); else if (BarPlace.Covered(window, tray)) Raise();
+    }
 
     public void Hide()
     {
@@ -739,18 +746,30 @@ sealed class BarPart
                 case 0x21: return (IntPtr)3; // a click does not activate it
                 case 0x7B: return IntPtr.Zero; // a right click is not handed on to the taskbar
                 case 0x20: SetCursor(LoadCursor(IntPtr.Zero, 32649)); return (IntPtr)1; // the hand
+                case 0x201:
+                    if (part.Press == null) break;
+                    SetCapture(h);
+                    part.Press();
+                    return IntPtr.Zero;
                 case 0x200:
-                    if (part.Pointed) return IntPtr.Zero;
-                    part.Pointed = true;
-                    var track = new Track { Size = Marshal.SizeOf(typeof(Track)), Flags = 2, Window = h };
-                    TrackMouseEvent(ref track);
-                    part.Hover();
+                    if (!part.Pointed)
+                    {
+                        part.Pointed = true;
+                        var track = new Track { Size = Marshal.SizeOf(typeof(Track)), Flags = 2, Window = h };
+                        TrackMouseEvent(ref track);
+                        part.Hover();
+                    }
+                    part.Move(); // also at once: no movement of a hand that carries it may be missed
                     return IntPtr.Zero;
                 case 0x2A3:
+                    if (GetCapture() == h) return IntPtr.Zero; // pressed: it is in the hand
                     part.Pointed = false;
                     part.Hover();
                     return IntPtr.Zero;
-                case 0x202: part.Click(); return IntPtr.Zero;
+                case 0x202:
+                    if (part.Press != null) ReleaseCapture();
+                    if (part.Release == null || !part.Release()) part.Click();
+                    return IntPtr.Zero;
                 case 0x20A: part.Wheel((short)((w.ToInt64() >> 16) & 0xFFFF) < 0 ? 1 : -1); return IntPtr.Zero;
             }
         return DefWindowProc(h, m, w, l);
@@ -779,6 +798,9 @@ sealed class BarPart
     [DllImport("user32.dll")] static extern bool TrackMouseEvent(ref Track track);
     [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr instance, int id);
     [DllImport("user32.dll")] static extern IntPtr SetCursor(IntPtr cursor);
+    [DllImport("user32.dll")] static extern IntPtr SetCapture(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr GetCapture();
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);

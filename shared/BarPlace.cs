@@ -31,7 +31,9 @@ static class BarApi
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string name);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc each, IntPtr data);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr window, int what);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] public static extern int GetWindowLong(IntPtr window, int what);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr window, int what, int value);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr window, int what, IntPtr value);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
     [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
@@ -129,6 +131,14 @@ static class BarApi
         finally { CloseHandle(process); }
     }
 
+    public static IntPtr OwnerOf(IntPtr window) { return GetWindow(window, 4); }
+    public static bool SetOwner(IntPtr window, IntPtr owner) // true when it had another one
+    {
+        if (OwnerOf(window) == owner) return false;
+        if (IntPtr.Size == 8) SetWindowLongPtr(window, -8, owner); else SetWindowLong(window, -8, owner.ToInt32());
+        return true;
+    }
+
     public static bool TryBox(IntPtr window, out Rectangle box)
     {
         Box b;
@@ -155,15 +165,53 @@ static class BarApi
     }
 }
 
+// A film or a game that fills the screen is not disturbed: a pill that lies on top of the bar hides for it. One answer for all
+// pills. In a stack only one is seen, so if that one alone took something for a film, the whole stack would be gone.
+static class BarFilm
+{
+    internal static Func<IntPtr> Front = BarApi.GetForegroundWindow; // the tests have their own answers
+    internal static Func<IntPtr, string> Program = BarApi.ProgramOf;
+
+    public static bool InFront()
+    {
+        IntPtr window = Front();
+        Rectangle box;
+        if (window == IntPtr.Zero || !BarApi.TryBox(window, out box)) return false;
+        string kind = BarApi.ClassOf(window);
+        return Is(kind, kind == "Windows.UI.Core.CoreWindow" ? Program(window) : "", BarApi.IsZoomed(window), (BarApi.GetWindowLong(window, -16) & 0x00C00000) == 0x00C00000, box,
+            new Size(BarApi.GetSystemMetrics(0), BarApi.GetSystemMetrics(1)));
+    }
+
+    static readonly string[] Shell = { "searchhost", "searchapp", "searchui", "startmenuexperiencehost", "shellexperiencehost", "shellhost", "lockapp", "explorer" };
+
+    internal static bool Is(string kind, string program, bool zoomed, bool titled, Rectangle box, Size screen)
+    {
+        if (!box.Contains(new Rectangle(Point.Empty, screen))) return false;
+        if (zoomed && titled) return false; // with a bar that hides itself an ordinary maximized window covers the whole screen too
+        switch (kind)
+        {
+            case "Progman": case "WorkerW": case "Shell_TrayWnd": // the desktop and the taskbar
+            case "MultitaskingViewFrame": case "XamlExplorerHostIslandWindow": case "ForegroundStaging": return false; // Alt+Tab and Task View
+            case "Windows.UI.Core.CoreWindow": // Search, Start and the notices fill the screen without a picture; a game from the Store can be of this kind too
+                program = program.ToLowerInvariant();
+                return program != "" && Array.IndexOf(Shell, program) < 0;
+        }
+        return !kind.StartsWith("rustyfiles.", StringComparison.Ordinal);
+    }
+}
+
 // What there is on a bar at this moment.
 sealed class BarMap
 {
     public const string Mark = "PillHub.Pill", HomeMark = "PillHub.Home", WidthMark = "PillHub.Width", NoRoomMark = "PillHub.NoRoom";
-    public const string StackMark = "PillHub.Stack", TurnMark = "PillHub.Turn", NewsMark = "PillHub.News", OpenMark = "PillHub.Open"; // see BarStack
+    public const string StackMark = "PillHub.Stack", TurnMark = "PillHub.Turn", NewsMark = "PillHub.News", OpenMark = "PillHub.Open", // see BarStack
+        SharesMark = "PillHub.Shares", // for the hub: 1, it shares its place; 2, and there is room for it beside the others
+        PlaceMark = "PillHub.Place", FrontMark = "PillHub.Front"; // and where that place is; and it is the one that is seen there
     public const string PartMark = "PillHub.Part"; // a window of a pill that is not the pill: the dots, a card
     public const string CardMark = "PillHub.Card"; // the pill that shows the card of a shared place
     public const string WheelMark = "PillHub.Wheel"; // when the wheel last turned this shared place
-    public const int LockedFlag = 1, AutoFlag = 2, StartFlag = 4, DockFlag = 8;
+    public const string HandMark = "PillHub.Hand"; // it was taken from its stack and is carried now: nobody places around it
+    public const int LockedFlag = 1, AutoFlag = 2, StartFlag = 4, DockFlag = 8, PutFlag = 16, ForgetFlag = 32; // the last two: the hub can ask it for another place, and to forget that it was moved
 
     public Rectangle Bar;
     public IntPtr Tray;                    // the taskbar, when it is that
@@ -206,6 +254,14 @@ sealed class BarMap
         if (Pretend != IntPtr.Zero) return Pretend;
         IntPtr tray = BarApi.FindWindow("Shell_TrayWnd", null);
         return tray != IntPtr.Zero && BarApi.IsWindowVisible(tray) ? tray : IntPtr.Zero;
+    }
+
+    // a bar that hides itself slides off the screen, and a pill on top of it goes with it
+    public static bool SlidAway(Rectangle bar)
+    {
+        if (Pretend != IntPtr.Zero) return false;
+        var seen = Rectangle.Intersect(bar, new Rectangle(0, 0, BarApi.GetSystemMetrics(0), BarApi.GetSystemMetrics(1)));
+        return seen.Width < bar.Width / 2 || seen.Height < bar.Height / 2;
     }
 
     public static BarMap OfTaskbar(float scale) { return OfTaskbar(FindTray(), scale); }
@@ -384,13 +440,13 @@ sealed class BarMap
     // pills on top of the bar instead of inside it
     void AddLoosePills(bool dock)
     {
-        BarApi.EnumWindows(delegate(IntPtr h, IntPtr data) { AddPill(h, dock); return true; }, IntPtr.Zero);
+        BarApi.EnumWindows(delegate(IntPtr h, IntPtr data) { if (Pretend == IntPtr.Zero || BarPlace.IsOwn(h)) AddPill(h, dock); return true; }, IntPtr.Zero); // a test does not see the pills of another one
     }
 
     // True when it is a pill. One from before they shared this engine is something fixed to go around.
     bool AddPill(IntPtr h, bool dock)
     {
-        if (BarApi.Read(h, PartMark, 0) != 0) return true; // neither a pill nor something to go around
+        if (BarApi.Read(h, PartMark, 0) != 0 || BarApi.Read(h, HandMark, 0) != 0) return true; // neither a pill nor something to go around
         int flags = BarApi.Read(h, Mark, -1), width = BarApi.Read(h, WidthMark, 0);
         if (flags >= 0)
         {
@@ -417,7 +473,8 @@ sealed partial class BarPlace
 {
     public const int Whole = 100000; // homes are kept as a part of the screen's width, so they still fit another screen
     static readonly uint homeMessage = BarApi.RegisterWindowMessage("PillHub.NewHome"), lookMessage = BarApi.RegisterWindowMessage("PillHub.Look"),
-        lockMessage = BarApi.RegisterWindowMessage("PillHub.Lock"), toneMessage = BarApi.RegisterWindowMessage("PillHub.Tone");
+        lockMessage = BarApi.RegisterWindowMessage("PillHub.Lock"), toneMessage = BarApi.RegisterWindowMessage("PillHub.Tone"),
+        outMessage = BarApi.RegisterWindowMessage("PillHub.TakeOut"), putMessage = BarApi.RegisterWindowMessage("PillHub.Put");
 
     public int TaskbarHome = -1, DockHome = -1; // -1: never moved
     public bool Locked;
@@ -455,7 +512,7 @@ sealed partial class BarPlace
     bool Tell()
     {
         bool start = OnDock ? DockStart : TaskbarStart;
-        int flags = (Locked ? BarMap.LockedFlag : 0) | (Home < 0 ? BarMap.AutoFlag : 0) | (start ? BarMap.StartFlag : 0) | (OnDock ? BarMap.DockFlag : 0);
+        int flags = (Locked ? BarMap.LockedFlag : 0) | (Home < 0 ? BarMap.AutoFlag : 0) | (start ? BarMap.StartFlag : 0) | (OnDock ? BarMap.DockFlag : 0) | BarMap.PutFlag | BarMap.ForgetFlag;
         int home = Home < 0 ? 0 : (int)Math.Round(Home * (double)Screen / Whole);
         if (BarApi.Read(window, BarMap.Mark, -1) == flags && BarApi.Read(window, BarMap.HomeMark, -1) == home && BarApi.Read(window, BarMap.WidthMark, -1) == width
             && BarApi.Read(window, BarMap.StackMark, 0) == Stack && BarApi.Read(window, BarMap.TurnMark, 0) == Turn) return false;
@@ -471,9 +528,11 @@ sealed partial class BarPlace
     public int Find(IntPtr window, BarMap map, int width)
     {
         if (Held) return X;
+        if (row) { NoRoom = Behind = true; shown = false; return X; } // its row of the card stands for it
         this.window = window;
         this.map = map;
         this.width = width;
+        if (!map.HoldsPills && BarApi.SetOwner(window, OwnerOn(map)) && !map.IsDock) Raise(window); // another owner alone leaves it where it lies
         bool news = Tell();
         // Told first and looked afterwards: of two pills that come at the same moment, one always sees the other.
         if (news) this.map = map = Again(map) ?? map;
@@ -540,8 +599,10 @@ sealed partial class BarPlace
     public void Leave()
     {
         if (window == IntPtr.Zero) return;
+        LeaveHand();
         LeaveShared();
         foreach (var name in new[] { BarMap.Mark, BarMap.HomeMark, BarMap.WidthMark, BarMap.NoRoomMark }) BarApi.RemoveProp(window, name);
+        if (map != null && !map.HoldsPills) BarApi.SetOwner(window, IntPtr.Zero);
         if (map != null)
         {
             var now = map.Tray == IntPtr.Zero ? null : BarMap.OfTaskbar(map.Scale);
@@ -562,11 +623,12 @@ sealed partial class BarPlace
     // ---- moving ----
 
     // The three steps of a drag. "x" is where the pointer is inside the pill. While it is held nothing is worked out
-    // anew: the pill follows the pointer, and the others lie still. On a shared place, one that is dragged at once takes
-    // the others along; one that is held still first comes out alone (Lift).
+    // anew: the pill follows the pointer, and the others lie still; only a frame shows where it will lie. On a shared place,
+    // one that is dragged at once takes the others along. One that was clicked before, or is held still first, comes out alone.
     public void Grab(int x)
     {
         grabX = x;
+        Pressed();
         Hold();
     }
 
@@ -581,10 +643,15 @@ sealed partial class BarPlace
     public bool Drag(int x, int shake)
     {
         if (!CanDrag || !Held && Math.Abs(x - grabX) < shake) return false; // a hand that shakes while it clicks
+        if (Held && Escaped()) { Cancel(); return false; }
         if (!Held)
         {
             LetHold(); // moved before it was held long enough
             X = ShownX; // caught while it was gliding
+            Escaped(); // what was pressed before does not count
+            if (second) TakeApart();
+            second = false;
+            chosenUntil = 0;
             CloseFaces();
             if (dots != null) dots.Hide();
             byHand = ButtonIsDown();
@@ -592,11 +659,12 @@ sealed partial class BarPlace
         Held = true;
         gliding = false;
         Beat(true); // it looks after the button
+        Leash(true);
         int to = Math.Max(map.Bar.Left, Math.Min(X + x - grabX, map.Bar.Right - width));
         bool moved = to != X;
         X = to;
         if (moved && lifted) { lifted = false; DropRing(); } // it is on its way
-        Aim();
+        ShowWhere();
         return moved;
     }
 
@@ -604,15 +672,32 @@ sealed partial class BarPlace
     public bool Drop()
     {
         if (!Held) return false;
-        Held = false;
+        HideLanding();
+        Leash(false);
+        lifted = false;
         int at = X;
+        if (apart)
+        {
+            bool there = OverBar();
+            Held = false;
+            if (there) PutDown(at); else { LetAim(); PutBack(); }
+            return true;
+        }
+        Held = false;
         if (Join()) return true; // put onto another one
         var now = Again(map);
         if (now == null) return true;
         map = now;
         var me = map.Find(window);
         if (me == null) return true;
-        BarArrange.Drop(map.Pills, me, at, map.Facts, (int)Math.Round(8 * map.Scale));
+        BarArrange.Drop(map.Pills, me, at, map.Facts, Snap);
+        Settled(me);
+        return true;
+    }
+
+    // The homes that a drop has led to are told to everybody, and kept.
+    void Settled(BarPill me)
+    {
         foreach (var p in map.Pills)
         {
             if (p == me || !p.Moved) continue;
@@ -626,11 +711,7 @@ sealed partial class BarPlace
         Tell();
         TellOthers(lookMessage);
         Changed();
-        return true;
     }
-
-    // Stops a drag without moving anything, for example when another window takes the mouse.
-    public void Cancel() { Held = false; LetHold(); LetAim(); }
 
     public void SetLocked(bool locked)
     {
@@ -661,9 +742,11 @@ sealed partial class BarPlace
         if (HearShared(message, w, l)) return true;
         if (message == lookMessage) { Look(); return true; }
         if (message == toneMessage) { BarWatch.LookAtTone(); return true; }
+        if (message == outMessage) { TakeOut(); return true; }
+        if (message == putMessage) { Put(w, (int)l.ToInt64()); return true; }
         if (message == lockMessage) { SetLocked(w != IntPtr.Zero); return true; }
         if (message != homeMessage) return false;
-        int home = Part((int)w.ToInt64());
+        int home = (int)w.ToInt64() == -1 ? -1 : Part((int)w.ToInt64()); // -1: as if it was never moved
         if (l != IntPtr.Zero) DockHome = home; else TaskbarHome = home;
         Changed();
         Look();
@@ -676,6 +759,24 @@ sealed partial class BarPlace
         BarApi.EnumProc tell = delegate(IntPtr h, IntPtr data) { if (BarApi.Read(h, BarMap.Mark, -1) >= 0) BarApi.PostMessage(h, toneMessage, IntPtr.Zero, IntPtr.Zero); return true; };
         for (IntPtr child = BarApi.FindWindowEx(tray, IntPtr.Zero, null, null); child != IntPtr.Zero; child = BarApi.FindWindowEx(tray, child, null, null)) tell(child, IntPtr.Zero);
         if (BarMap.Windows11) BarApi.EnumWindows(tell, IntPtr.Zero); // there they lie on top of the bar
+    }
+
+    // Where the pills lie on top of the taskbar, the bar comes up whenever it is clicked or Start or Search opens, and while it
+    // is in front no other window gets over it. Only the windows that it owns stay above it, so the pill is made one of those.
+    static IntPtr OwnerOn(BarMap map) { return map.HoldsPills || map.IsDock ? IntPtr.Zero : map.Tray; }
+
+    // over the bar, without taking the bar along
+    public static void Raise(IntPtr window) { BarApi.SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200); }
+
+    // and if the bar has come above it all the same
+    public static bool Covered(IntPtr window, IntPtr tray)
+    {
+        for (int i = 0; i < 1000 && window != IntPtr.Zero; i++)
+        {
+            window = BarApi.GetWindow(window, 3); // the next one up
+            if (window == tray) return window != IntPtr.Zero;
+        }
+        return false;
     }
 
     // Inside the taskbar its other parts can come to lie over the pill. Pills do not mind each other.

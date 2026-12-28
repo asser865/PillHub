@@ -14,6 +14,9 @@ class Offer
     public string Id, Name, Description, Url, Sha256, Notes, IconData;
     public Version Version, MinHub;
     public long Size;
+    public int Share;    // to how many of a hundred installations it is offered, while a version is given out step by step
+    public bool Paused;  // something is wrong with it: it is offered to nobody
+    public bool Preview; // only for those who want to try new versions early
 
     public static Offer Read(Dictionary<string, object> d, Uri catalog)
     {
@@ -29,6 +32,9 @@ class Offer
             MinHub = Manifest.ReadVersion(Js.Text(d, "minHub"))
         };
         long.TryParse(Js.Text(d, "size", "0"), out o.Size);
+        o.Share = Js.Number(d, "share", 100);
+        o.Paused = Js.Flag(d, "paused", false);
+        o.Preview = Js.Flag(d, "preview", false);
         Uri full;
         if (o.Version == null || o.Sha256.Length != 64 || !Uri.TryCreate(catalog, Js.Text(d, "url", ""), out full) || !Hub.IsSafe(full)) return null;
         o.Url = full.AbsoluteUri;
@@ -45,7 +51,7 @@ partial class Hub
 
     public string CatalogUrl;
     public volatile List<Offer> Offers = new List<Offer>();
-    public volatile Offer HubOffer;
+    volatile List<Offer> HubOffers = new List<Offer>();
     public volatile string CheckProblem;
     public volatile bool Checking;
     public DateTime Checked;
@@ -102,24 +108,50 @@ partial class Hub
     void LoadCachedCatalog()
     {
         try { if (File.Exists(CachedCatalog)) Take(File.ReadAllText(CachedCatalog, Encoding.UTF8)); }
-        catch (HubException e) { Log.Write(e.Message); }
-        catch (IOException e) { Log.Write(e); }
-        catch (UnauthorizedAccessException e) { Log.Write(e); }
+        catch (HubException e) { Log.Write(Journal.Update, "updates", e.Message); }
+        catch (IOException e) { Log.Write(Journal.Update, "updates", e.ToString()); }
+        catch (UnauthorizedAccessException e) { Log.Write(Journal.Update, "updates", e.ToString()); }
     }
 
     void Take(string json)
     {
         var d = Js.Parse(json);
         var found = new List<Offer>();
-        var from = new Uri(CatalogUrl);
-        foreach (var item in Js.Children(d, "widgets"))
-        {
-            var o = Offer.Read(item, from);
-            if (o != null) found.Add(o);
-        }
-        var hub = Js.Child(d, "hub");
-        HubOffer = hub == null ? null : Offer.Read(hub, from);
+        var own = new List<Offer>();
+        ReadOffers(d, found, own);
+        ReadOffers(Js.Child(d, "next"), found, own); // previews, versions for some, and paused ones. Apart, because a hub up to 1.5.2 would offer them to everybody
+        HubOffers = own;
         Offers = found;
+    }
+
+    void ReadOffers(Dictionary<string, object> d, List<Offer> found, List<Offer> own)
+    {
+        if (d == null) return;
+        var from = new Uri(CatalogUrl);
+        foreach (var item in Js.Children(d, "widgets")) Keep(Offer.Read(item, from), found);
+        var hub = Js.Child(d, "hub");
+        if (hub != null) Keep(Offer.Read(hub, from), own);
+    }
+
+    static void Keep(Offer o, List<Offer> list) { if (o != null) list.Add(o); }
+
+    // ---- who gets what: stable or preview versions, and a new version step by step ----
+
+    // The same installation always falls on the same side for one version, and on another side for the next version. So one that
+    // has a version keeps being offered it while the share grows, and it is not always the same people who are first.
+    internal static int SideOf(string installation, Offer o)
+    {
+        using (var sha = SHA256.Create())
+            return (int)(BitConverter.ToUInt32(sha.ComputeHash(Encoding.UTF8.GetBytes(installation + "/" + o.Id + "/" + o.Version)), 0) % 100);
+    }
+
+    bool Mine(Offer o) { return !o.Paused && (!o.Preview || Config.Previews) && (o.Share >= 100 || SideOf(Config.Installation, o) < o.Share); }
+
+    static Offer Newest(List<Offer> offers)
+    {
+        Offer best = null;
+        foreach (var o in offers) if (best == null || o.Version > best.Version) best = o;
+        return best;
     }
 
     public void CheckNow() { Load(delegate { Check(true); }); }
@@ -142,11 +174,11 @@ partial class Hub
             var answer = e.Response as HttpWebResponse;
             CheckProblem = answer != null && answer.StatusCode == HttpStatusCode.NotFound
                 ? "There is no update page yet." : "Could not reach the update page. Check your internet connection.";
-            if (asked) Log.Write(e.Message);
+            if (asked) Log.Write(Journal.Update, "updates", e.Message); // being offline now and then is no failure
         }
-        catch (HubException e) { CheckProblem = "The update page could not be read."; Log.Write(e.Message); }
-        catch (IOException e) { CheckProblem = "Could not reach the update page. Check your internet connection."; Log.Write(e.Message); }
-        catch (UnauthorizedAccessException e) { Log.Write(e); } // the list is known, only not kept
+        catch (HubException e) { CheckProblem = "The update page could not be read."; Log.Write(Journal.Update, "updates", e.Message); }
+        catch (IOException e) { CheckProblem = "Could not reach the update page. Check your internet connection."; Log.Write(Journal.Update, "updates", e.Message); }
+        catch (UnauthorizedAccessException e) { Log.Write(Journal.Update, "updates", e.ToString()); } // the list is known, only not kept
         finally { Checking = false; }
         Tell();
         if (CheckProblem != null || leaving) return;
@@ -220,6 +252,20 @@ partial class Hub
         set { lock (unfinished) { unfinished.Clear(); foreach (var id in value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) unfinished.Add(id); } }
     }
 
+    // it was asked for, and has not ended yet
+    public bool Waits(string id) { lock (unfinished) return unfinished.Contains(id); }
+
+    public readonly List<NewsItem> Done = new List<NewsItem>(); // what was updated since this start; locked by itself
+
+    void HasDone(string name, Version version, string notes)
+    {
+        lock (Done)
+        {
+            Done.RemoveAll(delegate(NewsItem n) { return n.Name.StartsWith(name + " "); });
+            Done.Insert(0, new NewsItem { Name = name + " " + version, Notes = notes });
+        }
+    }
+
     void Wanted(string id, Action action)
     {
         lock (unfinished) if (!unfinished.Contains(id)) unfinished.Add(id);
@@ -227,7 +273,7 @@ partial class Hub
         {
             if (leaving) return;
             try { action(); }
-            finally { if (!leaving) lock (unfinished) unfinished.Remove(id); }
+            finally { if (!leaving) { lock (unfinished) unfinished.Remove(id); Tell(); } }
         });
     }
 
@@ -239,23 +285,28 @@ partial class Hub
             if (id == "hub") { UpdateHubNow(); return; }
             var w = Find(id);
             if (w != null) { UpdateNow(w); return; }
-            var offer = Offers.Find(delegate(Offer o) { return o.Id == id; });
+            var offer = NewPills().Find(delegate(Offer o) { return o.Id == id; });
             if (offer != null) AddNow(offer, delegate { });
         });
     }
 
-    bool Fits(Offer o) { return o.MinHub == null || o.MinHub <= Version; }
+    bool Fits(Offer o) { return (o.MinHub == null || o.MinHub <= Version) && Mine(o); }
 
     public Offer UpdateFor(Widget w)
     {
-        return Offers.Find(delegate(Offer o) { return o.Id == w.M.Id && o.Version > w.M.Version && Fits(o); });
+        return Newest(Offers.FindAll(delegate(Offer o) { return o.Id == w.M.Id && o.Version > w.M.Version && Fits(o); }));
     }
 
     public List<Widget> Updates() { return Widgets.FindAll(delegate(Widget w) { return UpdateFor(w) != null; }); }
 
-    public List<Offer> NewPills() { return Offers.FindAll(delegate(Offer o) { return Find(o.Id) == null && Fits(o); }); }
+    // One that is not here yet, each once. A version that is still given out step by step, or paused, is not the one to begin with.
+    public List<Offer> NewPills()
+    {
+        var there = Offers.FindAll(delegate(Offer o) { return Find(o.Id) == null && Fits(o); });
+        return there.FindAll(delegate(Offer o) { return Newest(there.FindAll(delegate(Offer p) { return p.Id == o.Id; })) == o; });
+    }
 
-    public Offer HubUpdate { get { var o = HubOffer; return o != null && o.Version > Version ? o : null; } }
+    public Offer HubUpdate { get { return Newest(HubOffers.FindAll(delegate(Offer o) { return o.Version > Version && Mine(o) && !HasFailed("hub", o.Version); })); } }
 
     // ---- installing ----
 
@@ -263,8 +314,8 @@ partial class Hub
     {
         byte[] data;
         try { data = Download(o.Url, o.Size > 0 ? Math.Min(o.Size, LargestPackage) : LargestPackage, progress); }
-        catch (WebException e) { Log.Write(e.Message); throw new HubException("The download failed. Check your internet connection and try again."); }
-        catch (IOException e) { Log.Write(e.Message); throw new HubException("The download was interrupted. Try again."); }
+        catch (WebException e) { Log.Write(Journal.Update, "updates", e.Message); throw new HubException("The download failed. Check your internet connection and try again."); }
+        catch (IOException e) { Log.Write(Journal.Update, "updates", e.Message); throw new HubException("The download was interrupted. Try again."); }
         using (var sha = SHA256.Create())
             if (!string.Equals(BitConverter.ToString(sha.ComputeHash(data)).Replace("-", ""), o.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new HubException("The download is damaged, so nothing was changed. Try again later.");
@@ -281,12 +332,16 @@ partial class Hub
         var offer = UpdateFor(w);
         if (offer == null) return false;
         w.Problem = null;
+        w.Percent = 0;
+        w.NotUpdated = false;
         bool done = false;
         Guard(w, "Updating", delegate
         {
-            var package = Fetch(offer, delegate(int p) { w.Busy = "Updating, " + p + "%"; Tell(); });
-            OnWorker(delegate { if (Find(offer.Id) == w) { Install(package, offer); done = true; } }); // it may have been removed meanwhile
+            var package = Fetch(offer, delegate(int p) { w.Percent = p; w.Busy = "Updating, " + p + "%"; Tell(); });
+            OnWorker(delegate { if (Find(offer.Id) == w) { Install(package, offer); done = true; HasDone(w.M.Name, offer.Version, offer.Notes); } }); // it may have been removed meanwhile
         });
+        w.NotUpdated = !done;
+        if (!done) Tell();
         return done;
     }
 
@@ -303,7 +358,7 @@ partial class Hub
             var package = Fetch(o, null);
             OnWorker(delegate { Install(package, o); });
         }
-        catch (Exception e) { Log.Write(e); failed(Words(e)); }
+        catch (Exception e) { Log.Write(Journal.Update, "updates", e.ToString()); failed(Words(e)); }
         finally { Adding = null; }
         Tell();
     }
@@ -313,7 +368,7 @@ partial class Hub
         Do(delegate
         {
             try { added(Install(ReadPackage(file), null)); }
-            catch (Exception e) { Log.Write(e); failed(Words(e)); }
+            catch (Exception e) { Log.Write(Journal.Update, "updates", e.ToString()); failed(Words(e)); }
             Tell();
         });
     }
@@ -436,7 +491,7 @@ partial class Hub
         }
         catch (Exception e)
         {
-            Log.Write(e);
+            Log.Write(Journal.Update, "updates", e.ToString());
             var broken = Find(m.Id);
             if (broken != null) StopNow(broken);
             bool back = PutBack();
@@ -491,8 +546,8 @@ partial class Hub
             }
             if (all) File.Delete(UndoFile);
         }
-        catch (IOException e) { Log.Write(e.Message); return false; }
-        catch (UnauthorizedAccessException e) { Log.Write(e.Message); return false; }
+        catch (IOException e) { Log.Write(Journal.Update, "updates", e.Message); return false; }
+        catch (UnauthorizedAccessException e) { Log.Write(Journal.Update, "updates", e.Message); return false; }
         if (all) DeleteFolder(Backup);
         return all;
     }
@@ -501,8 +556,8 @@ partial class Hub
     {
         try { action(); return true; }
         catch (DirectoryNotFoundException) { return true; }
-        catch (IOException e) { Log.Write(e.Message); return false; }
-        catch (UnauthorizedAccessException e) { Log.Write(e.Message); return false; }
+        catch (IOException e) { Log.Write(Journal.Update, "updates", e.Message); return false; }
+        catch (UnauthorizedAccessException e) { Log.Write(Journal.Update, "updates", e.Message); return false; }
     }
 
     // the rest of an update that could not be taken back at once
@@ -553,8 +608,8 @@ partial class Hub
     static void DeleteFolder(string folder)
     {
         try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-        catch (IOException e) { Log.Write(e.Message); }
-        catch (UnauthorizedAccessException e) { Log.Write(e.Message); }
+        catch (IOException e) { Log.Write(Journal.Update, "updates", e.Message); }
+        catch (UnauthorizedAccessException e) { Log.Write(Journal.Update, "updates", e.Message); }
     }
 
     // Takes the program away and leaves the settings and history, so that adding it again brings everything back.
@@ -581,8 +636,11 @@ partial class Hub
     // ---- the hub's own update ----
 
     public volatile bool HubUpdating;
+    public volatile int HubPercent; // of its download
 
-    string OldExe { get { return Exe + ".old"; } }
+    public Trial Trial;    // of the version that runs now
+    public Version Newer;  // the one that was just put in its place
+    public Version Faulty; // one that did not run here, so this one is back
 
     public void UpdateHub() { Wanted("hub", UpdateHubNow); }
 
@@ -591,50 +649,43 @@ partial class Hub
         var offer = HubUpdate;
         if (offer == null) return;
         HubUpdating = true;
+        HubPercent = 0;
         HubProblem = null;
         Tell();
         string fresh = Path.Combine(CacheFolder, "PillHub.exe");
         try
         {
             Directory.CreateDirectory(CacheFolder);
-            File.WriteAllBytes(fresh, Fetch(offer, null));
+            File.WriteAllBytes(fresh, Fetch(offer, delegate(int p) { HubPercent = p; Tell(); }));
             if (Manifest.ReadVersion(FileVersionInfo.GetVersionInfo(fresh).FileVersion) != offer.Version) throw new HubException("The download is not the version it should be.");
             OnWorker(delegate
             {
-                File.Delete(OldExe);
-                File.Move(Exe, OldExe); // a running program can be renamed, not replaced
+                string old = Trial.OldOf(Exe);
+                if (Trial != null) Trial.Stop(); // this one runs well enough to be the one to come back to
+                Trial.Forget(Exe);
+                File.Move(Exe, old); // a running program can be renamed, not replaced
                 try { File.Move(fresh, Exe); }
-                catch (Exception) { File.Move(OldExe, Exe); throw; }
+                catch (Exception) { File.Move(old, Exe); throw; }
+                Newer = offer.Version;
                 Log.Write("Updated Pill Hub to " + offer.Version);
             });
             var r = Replaced;
             if (r != null) r();
         }
-        catch (Exception e) { Log.Write(e); HubProblem = Words(e); }
+        catch (Exception e) { Log.Write(Journal.Update, "updates", e.ToString()); HubProblem = Words(e); }
         finally { HubUpdating = false; }
         Tell();
     }
 
-    // The new program does not start here: the one from before takes its place again. False when there is none.
-    public bool TakeBackUpdate()
-    {
-        try
-        {
-            if (!File.Exists(OldExe)) return false;
-            File.Delete(Exe);
-            File.Move(OldExe, Exe);
-            Log.Write("The new Pill Hub does not run here, so the version from before is back.");
-            return true;
-        }
-        catch (IOException e) { Log.Write(e); }
-        catch (UnauthorizedAccessException e) { Log.Write(e); }
-        return false;
-    }
-
+    // A program from before that is still there belongs to a new version that has not run for two minutes yet (Trial.cs).
     void CleanUp()
     {
-        try { File.Delete(OldExe); }
-        catch (IOException) { } // the copy before this one is still closing; next time
-        catch (UnauthorizedAccessException) { }
+        if (File.Exists(Trial.OldOf(Exe)))
+        {
+            Trial.DropBad(Exe);
+            if (Faulty == null) HasDone("Pill Hub", Version, null);
+        }
+        else Trial.Forget(Exe);
+        if (Faulty != null) NoteFailed("hub", Faulty);
     }
 }

@@ -335,16 +335,16 @@ static class BarArrange
 
     // The user let go of a pill at this place. It gets the free place nearest to it, or goes between two others, which
     // move apart as little as possible. Homes that change because of it are marked as Moved. Locked pills stay. Pills that
-    // share a place move as one.
-    public static void Drop(List<BarPill> all, BarPill held, int at, BarFacts bar, int snap)
+    // share a place move as one. "comes": it was not on the bar while it was carried, because it leaves its stack.
+    public static void Drop(List<BarPill> all, BarPill held, int at, BarFacts bar, int snap, bool comes = false)
     {
         int apps;
         var places = Places(all, bar, out apps);
         var mine = places.Find(delegate(BarPill p) { return p.Members.Contains(held); });
-        if (mine.Fixed) { All(all, bar); return; } // it shares its place with a locked one
+        if (mine.Fixed || comes && mine.Members.Count > 1) { All(all, bar); return; } // it shares its place with a locked one, or finds none
         if (mine.Members.Count > 1) at -= mine.Width - bar.Dots - held.Width; // "at" is where the pill in the hand lies
         foreach (var place in places) place.Moved = false;
-        DropPlace(places, mine, at, bar, snap);
+        DropPlace(places, mine, at, bar, snap, comes);
         foreach (var place in places)
             if (place.Moved)
                 foreach (var p in place.Members)
@@ -357,13 +357,13 @@ static class BarArrange
         All(all, bar);
     }
 
-    static void DropPlace(List<BarPill> all, BarPill held, int at, BarFacts bar, int snap)
+    static void DropPlace(List<BarPill> all, BarPill held, int at, BarFacts bar, int snap, bool comes)
     {
         // those that are not to be seen take no part in it: they do not come back while one is lifted
         var pills = all.FindAll(delegate(BarPill p) { return p == held || !p.NoRoom; });
         var each = pills.ToArray(); // arranging sorts the list
         var before = Array.ConvertAll(each, delegate(BarPill p) { return new BarPill { Home = p.Home, Auto = p.Auto, Locked = p.Locked, Moved = p.Moved }; });
-        DropAmong(pills, held, at, bar, snap);
+        DropAmong(pills, held, at, bar, snap, comes);
         Keep(all, Where(pills), bar);
         if (!pills.Exists(delegate(BarPill p) { return p.NoRoom; })) return;
         // on a crowded bar this place would cost another one, or itself, its room: everything goes back to where it was
@@ -377,11 +377,11 @@ static class BarArrange
         Arrange(all, bar);
     }
 
-    static void DropAmong(List<BarPill> pills, BarPill held, int at, BarFacts bar, int snap)
+    static void DropAmong(List<BarPill> pills, BarPill held, int at, BarFacts bar, int snap, bool comes)
     {
         var others = pills.FindAll(delegate(BarPill p) { return p != held; });
         // taking it away must not move the others: one that was only held in place by it gets a home there
-        Arrange(pills, bar);
+        Arrange(comes ? others : pills, bar);
         var now = Where(others);
         foreach (var p in others) if (p.Locked && p.Auto) GiveHome(p, p.X);
         Keep(others, now, bar);

@@ -15,8 +15,9 @@ try {
     Set-Content "$work\hub9.cs" '[assembly: System.Reflection.AssemblyVersion("9.0.0.0")] static class P { static void Main() { } }'
     Build "/target:winexe", "/out:$bin\hub9.exe", "$work\hub9.cs"
     $o = @('/target:exe', "/out:$bin\Tests.exe", '/main:Tests')
-    foreach ($r in 'System.Core.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'Microsoft.CSharp.dll') { $o += "/r:$fw\$r" }
-    foreach ($c in 'Model', 'Os', 'Installed', 'Runner', 'Store', 'Hub') { $o += "$root\hub\$c.cs" }
+    foreach ($r in 'System.Core.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'Microsoft.CSharp.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'Accessibility.dll', 'System.Xaml.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll') { $o += "/r:$fw\$r" }
+    $o += (Get-ChildItem "$root\hub" -Filter *.cs | Where-Object Name -ne 'Program.cs').FullName # all but its start, so that a new file is never forgotten
+    foreach ($c in 'BarMenu', 'SafeFile', 'Journal') { $o += "$root\shared\$c.cs" }
     Build ($o + "$PSScriptRoot\Tests.cs")
     # the groups do not touch each other, so they run side by side
     $runs = foreach ($g in 'Files', 'Switching', 'Updates', 'Faults', 'Parts', 'Moving', 'Hub', 'Internet', 'Undo', 'Damage') {

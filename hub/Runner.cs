@@ -16,12 +16,16 @@ class Widget
     public string Folder;
     public Os.Watched Proc;
     public string Busy;       // "Starting", "Updating"... while something is being done to it
+    public volatile int Percent; // of the download of its update
+    public volatile bool NotUpdated; // the last try did not work; Problem says why
     public string Problem;    // what the user should know
     public string Standalone; // another copy of the same program, outside the hub, that has to make way
     public int Revision;      // goes up when the settings were exchanged as a whole
     public DateTime Closed;   // when it ended by itself without a fault
     public readonly List<DateTime> Faults = new List<DateTime>();
     public EventWaitHandle Quit;
+    public int Silent;        // how often in a row its window did not answer
+    public bool Hung;         // it was ended for that
 
     public string Exe { get { return Path.Combine(Folder, M.Exe); } }
     public bool Running { get { return Proc != null; } }
@@ -54,6 +58,9 @@ partial class Hub
     {
         w.Problem = null;
         w.Closed = DateTime.MinValue;
+        var may = Access.Of(w.M);
+        if (!may.Yes) { w.Problem = may.Why; return; } // it stays switched on, so it is back as soon as it may run
+        if (Pretend != null) { w.Proc = Pretend(w, true); return; }
         if (Adopt(w)) return;
         w.Standalone = FindStandalone(w);
         if (w.Standalone != null) return; // the window offers to move it in
@@ -65,17 +72,37 @@ partial class Hub
         if (!File.Exists(w.Exe))
         {
             w.Problem = "Its program file is missing. Your antivirus may have removed it.";
+            Log.Write(Journal.PillStart, w.M.Id, w.Problem);
             return;
         }
         QuitSignal(w).Reset();
         try { w.Proc = Os.Watched.Open(Launch(w, w.M.Args)); }
         catch (System.ComponentModel.Win32Exception e)
         {
-            Log.Write(e);
+            Log.Write(Journal.PillStart, w.M.Id, e.ToString());
             w.Problem = "Windows did not start it: " + e.Message;
             return;
         }
-        if (w.Proc == null) w.Problem = "It closed right after it started.";
+        if (w.Proc != null) return;
+        w.Problem = "It closed right after it started.";
+        Log.Write(Journal.PillStart, w.M.Id, w.Problem);
+    }
+
+    public Access Access = Access.Everything;
+
+    // The plan is another one, or its time is over. Nothing of the user's is changed: not what is on, not where it lies, not how
+    // it is set.
+    public void PlanChanged()
+    {
+        Do(delegate
+        {
+            foreach (var w in Widgets)
+                if (w.M.Paid && Config.IsOn(w.M.Id))
+                {
+                    if (!Access.Of(w.M).Yes) StopNow(w);
+                    Guard(w, "Starting", StartNow); // or it says why not
+                }
+        });
     }
 
     int Launch(Widget w, string args)
@@ -113,13 +140,16 @@ partial class Hub
         using (told) told.Set();
     }
 
+    internal Func<Widget, bool, Os.Watched> Pretend; // only the tests set it: pills of their own, that nobody starts or ends
+
     void StopNow(Widget w)
     {
+        if (Pretend != null) { Pretend(w, false); w.Proc = null; return; }
         Adopt(w);
         if (w.Proc == null) return;
         QuitSignal(w).Set();
         Os.AskToClose(w.M, w.Exe);
-        if (!w.Proc.Ended(Patience)) Log.Write(w.M.Name + " did not close by itself and was ended.");
+        if (!w.Proc.Ended(Patience)) Log.Write(Journal.PillHang, w.M.Id, w.M.Name + " did not close by itself and was ended.");
         w.Proc.Dispose();
         w.Proc = null;
         EndAll(w.Exe);
@@ -142,10 +172,33 @@ partial class Hub
         }
     }
 
+    int looks;
+    const int SilentLooks = 2; // Windows itself waits five seconds before it says so, and the looks are six seconds apart
+
+    // A pill inside the taskbar shares the input of the taskbar, so one that hangs can take that with it. It is ended, and the
+    // look after this one starts it again like one that has crashed.
+    void EndHanging()
+    {
+        var there = OnBar.Read();
+        foreach (var w in Widgets.ToArray())
+        {
+            if (w.Busy != null || w.Proc == null || IsLeaving) { w.Silent = 0; continue; }
+            int id = w.Proc.Id;
+            bool silent = there.Exists(delegate(OnBar p) { return p.Process == id && p.Hangs; });
+            w.Silent = silent ? w.Silent + 1 : 0;
+            if (w.Silent < SilentLooks) continue;
+            w.Silent = 0;
+            w.Hung = true;
+            Log.Write(Journal.PillHang, w.M.Id, w.M.Name + " " + w.M.Version + " did not answer and was ended.");
+            w.Proc.Kill();
+        }
+    }
+
     // every two seconds: what has ended, and why?
     void WatchAll()
     {
         bool changed = false;
+        if (++looks % 3 == 0) EndHanging();
         if (File.Exists(UndoFile)) Recover();
         foreach (var w in Widgets.ToArray())
         {
@@ -171,9 +224,10 @@ partial class Hub
             if (code == 0) { w.Closed = DateTime.UtcNow; continue; }
             if (IsLeaving) continue; // Windows ends everything now, and nothing can start any more
 
-            Log.Write(w.M.Name + " ended with code " + code);
             w.Faults.RemoveAll(delegate(DateTime t) { return (DateTime.UtcNow - t).TotalMinutes > 10; });
             w.Faults.Add(DateTime.UtcNow);
+            if (!w.Hung) Log.Write(Journal.PillCrash, w.M.Id, w.M.Name + " " + w.M.Version + " ended with code 0x" + code.ToString("X8") + ", fault " + w.Faults.Count + " in ten minutes");
+            w.Hung = false;
             EndAll(w.Exe); // a helper that it left behind would be taken for the pill itself
             if (w.Faults.Count <= 3 && Config.IsOn(w.M.Id)) StartNow(w);
             else w.Problem = "It keeps closing unexpectedly, so it was left off.";

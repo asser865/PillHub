@@ -34,7 +34,7 @@ using IDataObject = System.Windows.Forms.IDataObject;
 [assembly: AssemblyTitle("PhoneSend")]
 [assembly: AssemblyProduct("PhoneSend")]
 [assembly: AssemblyDescription("Moves text, images and files between this PC and your phone through your own Telegram bot")]
-[assembly: AssemblyVersion("2.5.2.0")]
+[assembly: AssemblyVersion("2.6.0.0")]
 // Without this line the program would use SSL3/TLS 1.0 and could not connect to Telegram.
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: InternalsVisibleTo("PhoneSendTests")]
@@ -3933,22 +3933,6 @@ namespace PhoneSend
             using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero)) return graphics.DpiX / 96;
         }
 
-        // A film or a game that fills the screen is not disturbed.
-        protected static bool IsFullScreenInFront()
-        {
-            IntPtr window = Native.GetForegroundWindow();
-            if (window == IntPtr.Zero) return false;
-            string type = Native.ClassOf(window);
-            // The desktop, the bars, and Alt+Tab or Task View, which fill the screen only for a moment.
-            if (type == "Progman" || type == "WorkerW" || type == "Shell_TrayWnd" || type == "MultitaskingViewFrame"
-                || type == "XamlExplorerHostIslandWindow" || type == "ForegroundStaging" || type.StartsWith("rustyfiles.", StringComparison.Ordinal)) return false;
-            const int CaptionStyle = 0x00C00000;
-            // With a bar that hides itself an ordinary maximized window covers the whole screen too.
-            if (Native.IsZoomed(window) && (Native.GetWindowLong(window, -16) & CaptionStyle) == CaptionStyle) return false;
-            Native.Box box;
-            Rectangle screen = Native.MainScreen(false);
-            return Native.TryGetBox(window, out box) && box.Rectangle.Contains(screen);
-        }
     }
 
     // The taskbar of Windows. On Windows 10 the pill lives inside it and so is always there, whatever the bar does; on
@@ -3989,11 +3973,7 @@ namespace PhoneSend
         {
             place = Point.Empty;
             if (!Native.TryGetBox(tray, out box)) return false;
-            if (Inside == IntPtr.Zero)
-            {
-                Rectangle seen = Rectangle.Intersect(box.Rectangle, Native.MainScreen(false)); // it can slide off the screen
-                if (seen.Width < box.Width / 2 || seen.Height < box.Height / 2 || IsFullScreenInFront()) return false;
-            }
+            if (Inside == IntPtr.Zero && (BarMap.SlidAway(box.Rectangle) || BarFilm.InFront())) return false;
             if (IsUpright)
             {
                 Native.Box icons;
@@ -4020,14 +4000,7 @@ namespace PhoneSend
                 BarPlace.KeepOnTop(pill);
                 return;
             }
-            IntPtr above = pill;
-            for (int i = 0; i < 200 && above != IntPtr.Zero; i++)
-            {
-                above = Native.GetWindow(above, 3);
-                if (above != tray) continue;
-                Native.SetWindowPos(pill, Native.Topmost, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate);
-                return;
-            }
+            if (BarPlace.Covered(pill, tray)) BarPlace.Raise(pill);
         }
     }
 
@@ -4086,7 +4059,7 @@ namespace PhoneSend
         public override bool Place(BarPlace spot, int width, IntPtr pill, out Point place)
         {
             place = Point.Empty;
-            if (!Native.TryGetBox(island, out box) || IsFullScreenInFront()) return false;
+            if (!Native.TryGetBox(island, out box) || BarFilm.InFront()) return false;
             if (box.Width != islandWidth)
             {
                 islandWidth = box.Width; // icons came or went
@@ -4599,7 +4572,7 @@ namespace PhoneSend
 
         // whether it shares its place with other pills, and what the menu offers then
         public bool Shares { get { return spot.Sharing > 1; } }
-        public bool ByHand { get { return spot.Stack != 0; } }
+        public bool CanTakeOut { get { return spot.CanTakeOut; } }
         public bool LetsNews { get { return !spot.Quiet; } }
         public void SetNews(bool on) { Do(delegate { spot.SetQuiet(!on); }); }
         public void TakeOut() { Do(delegate { spot.TakeOut(); }); }
@@ -4983,7 +4956,7 @@ namespace PhoneSend
         {
             isPressed = false;
             if (window != null) window.Capture = false;
-            if (!spot.Held) return;
+            if (!spot.Held && !hasMoved) return; // it can also have been given up with Escape
             window.Cursor = Cursors.Default;
             spot.Drop();
             PlaceNow();
@@ -5551,7 +5524,7 @@ namespace PhoneSend
             menu.Add("\uE74D", "Remove from this PC", "asks first", delegate { Remove(); });
             PillLines.Place(menu, shown != null && shown.CanMove, IsPillLocked, shown != null && shown.CanReset,
                 delegate(bool locked) { if (pill != null) pill.SetLocked(locked); }, delegate { if (pill != null) pill.ResetPlace(); });
-            PillLines.Stack(menu, shown != null && shown.Shares, shown != null && shown.ByHand, shown != null && shown.LetsNews,
+            PillLines.Stack(menu, shown != null && shown.Shares, shown != null && shown.CanTakeOut, shown != null && shown.LetsNews,
                 delegate(bool on) { if (pill != null) pill.SetNews(on); }, delegate { if (pill != null) pill.TakeOut(); });
             if (!environment.InHub) // else Pill Hub has these
             {

@@ -77,6 +77,7 @@ abstract class DockPill : Layer
     bool dragging, moved, tracking, rested; // rested: the tip had its turn
     bool clickWaits; // a click that has not been acted on yet, for it may become a double click
     int clickClosed; // the panel the last click has closed
+    bool twice;      // this press is the second one of a double click
     protected BarMenu menu;
     Tip tip;
     Process panel;
@@ -99,6 +100,7 @@ abstract class DockPill : Layer
         place.Lifted = delegate
         {
             moved = true; // let go now, it is put down and not clicked
+            if (PanelRunning) ClosePanel();
             clickWaits = false;
             Native.KillTimer(Handle, (IntPtr)ClickTimer);
             Native.SetCursor(Native.LoadCursor(IntPtr.Zero, 32644));
@@ -375,14 +377,12 @@ abstract class DockPill : Layer
         if (Width != settledWidth) { settledWidth = Width; Settle(); return; }
         // Inside the Windows 10 taskbar the pill is part of it: it stays when Start opens, hides and slides with the bar,
         // and a full-screen app covers both.
-        if (!Child && FullScreenAppInFront()) { Hide(); return; }
+        if (!Child && BarFilm.InFront()) { Hide(); return; }
         if (onTaskbar)
         {
             if (tray == IntPtr.Zero || !Native.GetWindowRect(tray, out bar)) { Hide(); return; }
-            int wide = bar.Right - bar.Left, high = bar.Bottom - bar.Top;
-            // an auto-hiding bar slides off the screen, and a pill on top of it goes with it
-            if (!Child && (upright ? Math.Min(bar.Right, Native.GetSystemMetrics(0)) - Math.Max(bar.Left, 0) < wide / 2
-                : Math.Min(bar.Bottom, Native.GetSystemMetrics(1)) - Math.Max(bar.Top, 0) < high / 2)) { Hide(); return; }
+            int high = bar.Bottom - bar.Top;
+            if (!Child && BarMap.SlidAway(Rectangle.FromLTRB(bar.Left, bar.Top, bar.Right, bar.Bottom))) { Hide(); return; }
             Y = upright ? line : bar.Top + (high - Height) / 2;
         }
         else Y = line;
@@ -463,20 +463,7 @@ abstract class DockPill : Layer
         Native.RECT now;
         if (tray == IntPtr.Zero || !Native.GetWindowRect(tray, out now)) return;
         if (now.Left != bar.Left || now.Top != bar.Top || now.Right != bar.Right || now.Bottom != bar.Bottom) Settle();
-        else if (!hidden && Covered()) Raise();
-    }
-
-    // a click on the taskbar brings it above the pill
-    bool Covered()
-    {
-        IntPtr above = Handle;
-        for (int i = 0; i < 200; i++)
-        {
-            above = Native.GetWindow(above, 3); // GW_HWNDPREV: the next window up
-            if (above == IntPtr.Zero) return false;
-            if (above == tray) return true;
-        }
-        return false;
+        else if (!hidden && BarPlace.Covered(Handle, tray)) Raise();
     }
 
     void Raise()
@@ -492,7 +479,7 @@ abstract class DockPill : Layer
             if (BehindIsland()) return;
             behind = island;
         }
-        Native.SetWindowPos(Handle, behind, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // no size, no move, no activate
+        Native.SetWindowPos(Handle, behind, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200); // no size, no move, no activate, and the bar stays where it is
     }
 
     // is there nothing but pills between the island and this one?
@@ -776,27 +763,12 @@ abstract class DockPill : Layer
         return 0.299 * colour.R + 0.587 * colour.G + 0.114 * colour.B > 140 ? Color.FromArgb(0x11, 0x12, 0x16) : Color.White;
     }
 
-    bool FullScreenAppInFront()
-    {
-        IntPtr window = Native.GetForegroundWindow();
-        if (window == IntPtr.Zero || window == Handle) return false;
-        string c = Native.ClassOf(window);
-        // the desktop, the dock, the taskbar, and Alt+Tab or Task View, which fill the screen only for a moment
-        if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "MultitaskingViewFrame" || c == "XamlExplorerHostIslandWindow"
-            || c == "ForegroundStaging" || c.StartsWith("rustyfiles.")) return false;
-        // with an auto-hiding taskbar an ordinary maximized window covers the whole screen too
-        if (Native.IsZoomed(window) && (Native.GetWindowLong(window, -16) & 0x00C00000) == 0x00C00000) return false;
-        Native.RECT r;
-        Native.GetWindowRect(window, out r);
-        return r.Left <= 0 && r.Top <= 0 && r.Right >= Native.GetSystemMetrics(0) && r.Bottom >= Native.GetSystemMetrics(1);
-    }
-
     // ---- the panels, which live in a short-lived process of their own (Panels.cs) ----
 
     protected bool TipShown { get { return tip != null && tip.Visible; } }
 
     // the pill is not to be seen: it has no place, or a full-screen app is in front of it
-    protected bool OutOfSight { get { return hidden || FullScreenAppInFront(); } }
+    protected bool OutOfSight { get { return hidden || BarFilm.InFront(); } }
 
     bool PanelAlive { get { return panel != null && !panel.HasExited; } }
 
@@ -887,7 +859,7 @@ abstract class DockPill : Layer
         MenuItems(popup);
         if (!Program.InHub) popup.AddPage("\uE8D2", "Text style", "colour, size and weight", delegate { StylePage(popup); });
         PillLines.Place(popup, !upright, place.Locked, place.HasHome, place.SetLocked, place.Reset);
-        PillLines.Stack(popup, place.Sharing > 1, place.Stack != 0, !place.Quiet, delegate(bool on) { place.SetQuiet(!on); }, place.TakeOut);
+        PillLines.Stack(popup, place.Sharing > 1, place.CanTakeOut, !place.Quiet, delegate(bool on) { place.SetQuiet(!on); }, delegate { place.TakeOut(); });
         bool startup = !Program.InHub && Startup.On;
         if (!Program.InHub) PillLines.Start(popup, startup, delegate { SwitchStartup(!startup); });
         PillLines.End(popup, HubPage, "Net speed and Prayer times", Program.Exit);
@@ -990,6 +962,7 @@ abstract class DockPill : Layer
     // x is where the pointer is inside the pill
     void StartDrag(int x)
     {
+        twice = false;
         if (menu != null) menu.Destroy();
         if (tip != null) tip.Hide();
         place.Grab(x);
@@ -1008,6 +981,7 @@ abstract class DockPill : Layer
         if (!moved)
         {
             moved = true;
+            if (PanelRunning) ClosePanel(); // the one that the click before has opened
             Native.SetCursor(Native.LoadCursor(IntPtr.Zero, 32644));
             if (onTaskbar) Render();
         }
@@ -1037,6 +1011,7 @@ abstract class DockPill : Layer
             return;
         }
         if (tip != null) tip.Hide();
+        if (twice) { twice = false; DoubleClicked(clickClosed); return; }
         clickClosed = PanelRunning ? PanelShown : pressedOn;
         if (clickClosed != Panels.None)
         {
@@ -1233,7 +1208,8 @@ abstract class DockPill : Layer
             case 0x203:
                 clickWaits = false;
                 Native.KillTimer(Handle, (IntPtr)ClickTimer);
-                DoubleClicked(clickClosed);
+                StartDrag(At(l).X); // it can also be the press that carries the pill away, so the double click counts when the button is up
+                twice = true;
                 return true;
             case 0x200:
                 if (dragging && (w.ToInt64() & 1) == 0) LetGo(); // let go without a word

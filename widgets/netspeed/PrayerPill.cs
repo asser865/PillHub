@@ -35,7 +35,11 @@ class PrayerPill : DockPill
         if (next != null && now >= due.AddSeconds(-0.5) && now - due < TimeSpan.FromMinutes(2) && noticed != next.Time)
         {
             noticed = next.Time;
-            if (settings.Notify && next.Index != 1) Announce("Time for " + name, time + " \u00B7 " + City());
+            if (next.Index != 1) // sunrise is no prayer
+            {
+                if (!Quiet) HubLink.SayPrayer(next.Index); // Interlude quiets the music, also when the notice is off
+                if (settings.Notify) Announce("Time for " + name, time + " \u00B7 " + City());
+            }
         }
 
         // the times are whole minutes, so nothing changes in between

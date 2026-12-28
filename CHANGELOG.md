@@ -1,5 +1,60 @@
 # Changelog
 
+## Pill Hub 1.6.0 (28 December 2026)
+
+**A new window**
+- Pill Hub is glass now, over a soft light in the colour of the pill you open. It follows Windows between dark and light.
+- A bar at the top shows your pills as they lie on your taskbar. Choose one there to open it, or press + for more.
+- Every pill has its pages in the same order: how it works, its own settings, its look, its place on the taskbar.
+- "All pills" shows every pill with its switch. Somebody new begins there.
+- "Look" is on the page of each pill. For all pills together it is in the settings.
+- Text contrast and text outline are set with a slider.
+- The window has round corners.
+- The page Updates has a line for each update: what is new, how far it is, why it did not work and what to do then, and what was just updated.
+- The page Help also has the log and the changes of every version.
+- With a screen reader, "All pills", "Settings" and + open their pages, and a number that it fills in is saved.
+- A click on a number marks it, so what you type takes its place.
+- PulsePill says that it shows all three values if you hide them all.
+- In a small window all pages of a pill are seen at the left, and the open one always is.
+- Drag the pills on the bar at the top, and they move on your taskbar too: beside another one, onto it for a stack, or out of a stack. The six dots before a stack move all of it. While you drag, the window says what will happen.
+- The same with the keyboard: Ctrl and left or right moves a pill, Ctrl and down puts it onto the next, Ctrl and up takes it out.
+- The page Taskbar shows all pills of a stack. A click opens one.
+- New: "Star on GitHub" in the settings opens the page of Pill Hub, where you can give it a star.
+
+**The guide**
+- New: the first time, Pill Hub shows its use in five short steps, and you do each one with real pills: switch one on, add a second, put them together, take one out, give it a colour. It takes the place of the short tour.
+- It sees what you do in the window, with the keyboard or on your taskbar. "Do it for me" does a step, and you can skip the guide at any step.
+- Prayer times asks for your city inside the guide. When the taskbar is full, the guide says so and lets two pills share a place.
+- "Start" under Settings, Help shows it again with your own pills. At the end you keep what you changed, or put everything back as it was.
+
+**Stacks on the taskbar** (Net speed and Prayer times 1.8.0, PhoneSend 2.6.0, PulsePill 1.9.0)
+- Fixed: a pill could stay stuck in its stack. Click it, press again and drag, quickly or slowly: it follows the pointer and lies where you let it go. This works for stacks you made and for those that a full taskbar makes.
+- New: "Move to taskbar" takes a pill out without dragging. It is in the pill's right-click menu, on each row of the open stack, and on the pill's page in Pill Hub.
+- New: drag a row out of the open stack onto the taskbar.
+- New: while you drag, a blue frame shows where the pill will lie. Without a frame there is no room, and the pill goes back to its stack. Escape puts it back too.
+- The open stack stays open after a click on a row, until the pointer leaves it.
+
+**Interlude 1.5.0**
+- New: at prayer time it pauses your music, and a card of its own, above the taskbar, says why. If it cannot pause your player, it asks you to. You choose the prayers, or only to be told, or nothing. It needs the Prayer times pill. The music does not start again by itself.
+
+**Windows 11**
+- Fixed: Net speed, Prayer times and PhoneSend disappeared while Search or Start was open.
+- Fixed: pills, stacks and their dots could disappear behind the taskbar when it was clicked. They now come up together with it.
+- A film or a game in full screen still hides the pills, and the dots of a stack no longer flash over it.
+- These fixes are tested with a copy of the Windows 11 way of working, not yet on a real Windows 11.
+
+**When something goes wrong**
+- Damaged or missing settings of Pill Hub come back as they were before the last change, and Pill Hub says so.
+- A pill that hangs is ended and started again by itself. The others go on.
+- A new version of Pill Hub that crashes at its start goes away by itself, and the one you had is back.
+- New: "Report a problem" under Settings, Help, and in the menu of the icon by the clock. You read the whole text before you give it to anybody. Names, folders, addresses and keys are taken out.
+- The log says for each event what happened, when, in which version and on which Windows. When it is full, only its older half goes.
+
+**Updates**
+- New: looking for updates can be switched off under Settings, Updates.
+- New: "Preview versions" under Settings, Updates, for those who want new versions early.
+- A new version can go to some people first, and can be stopped when it has a fault.
+
 ## Pill Hub 1.5.2 (27 December 2026)
 
 **The hub**

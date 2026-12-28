@@ -16,6 +16,24 @@ That is all. [GitHub builds, tests and publishes it](../.github/workflows/publis
 
 **To try it without giving it to anyone,** push to the branch `publish-test`. The run says under "Publish what has a higher version" what `main` would publish.
 
+### Step by step
+
+Write one of these beside the version in `version.json` or `widget.json`, and the new version does not go to everyone:
+
+- `"share": 10` offers it to 10 of 100 installations. Each installation decides by itself, with a number that never leaves the PC, and the next version starts with others.
+- `"preview": true` offers it only to people who switched on "Preview versions" under Settings, Updates.
+
+Then, without a new build:
+
+| Command | What it does |
+| --- | --- |
+| `.\publish.ps1 -State` | Says who is offered what |
+| `.\publish.ps1 -Reach hub -Share 50` | Offers it to 50 of 100. With 100 it is the version for everyone |
+| `.\publish.ps1 -Pause hub` | Something is wrong: offers it to nobody. People who have it keep it |
+| `.\publish.ps1 -Resume hub` | Goes on where it was |
+
+These versions are in a part of `catalog.json` of their own, `next`. Pill Hub 1.5.2 and older does not read it, so people with those versions get a new version only when it is for everyone.
+
 ### By hand
 
 `publish.ps1` is what GitHub runs. It works on a PC too:
@@ -48,4 +66,4 @@ If an antivirus flags a file by mistake, report it to its maker as a false posit
 - Each file has a SHA-256 sum in the list, and the hub refuses a file that does not match.
 - The hub only follows the list from this repository, over HTTPS.
 - Files named under `data`, and all settings, stay.
-- If the new version does not start, the version before comes back.
+- If the new version does not start, the version before comes back. For Pill Hub itself this also counts when it crashes three times in its first two minutes.

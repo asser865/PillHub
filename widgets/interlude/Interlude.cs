@@ -20,8 +20,8 @@ using Windows.Media.Control;
 [assembly: AssemblyTitle("Interlude")]
 [assembly: AssemblyDescription("Pauses or lowers your music while other apps play sound.")]
 [assembly: AssemblyProduct("Interlude")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace Interlude
 {
@@ -163,9 +163,17 @@ namespace Interlude
 
     // ------------------------------------------------------------------ settings
     enum Mode { Pause, Duck, Smart }
+    enum PrayerAction { Pause, Tell, Off }
+    // what happens to the music when a prayer time has come
+    enum PrayerAnswer { Nothing, Pause, KeepPaused, Ask }
 
     class Settings
     {
+        // in the places the Prayer times pill has them; 1 is sunrise, which is no prayer
+        public static readonly string[] PrayerNames = { "Fajr", null, "Dhuhr", "Asr", "Maghrib", "Isha" };
+        public PrayerAction AtPrayer = PrayerAction.Pause;
+        public bool[] Prayers = { true, false, true, true, true, true };
+
         public bool Enabled = true;
         public Mode Mode = Mode.Pause;
         public int DuckPercent = 20;
@@ -192,7 +200,16 @@ namespace Interlude
             var c = (Settings)MemberwiseClone();
             c.MusicApps = new List<string>(MusicApps);
             c.IgnoreApps = new List<string>(IgnoreApps);
+            c.Prayers = (bool[])Prayers.Clone();
             return c;
+        }
+
+        // "playing": the music plays now. "waiting": Interlude paused it for another app and would bring it back.
+        public PrayerAnswer AtPrayerTime(int prayer, bool playing, bool waiting)
+        {
+            if (!Enabled || AtPrayer == PrayerAction.Off || !Prayers[prayer]) return PrayerAnswer.Nothing;
+            if (playing) return AtPrayer == PrayerAction.Pause ? PrayerAnswer.Pause : PrayerAnswer.Ask;
+            return waiting ? PrayerAnswer.KeepPaused : PrayerAnswer.Nothing;
         }
 
         public static bool Matches(string name, List<string> list)
@@ -210,37 +227,47 @@ namespace Interlude
             {
                 if (!File.Exists(FilePath)) { s.FirstRun = true; return s; }
                 s.FileTime = File.GetLastWriteTimeUtc(FilePath);
-                foreach (var raw in File.ReadAllLines(FilePath))
-                {
-                    string line = raw.Trim();
-                    if (line.Length == 0 || line[0] == ';' || line[0] == '#' || line[0] == '[') continue;
-                    int eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string k = line.Substring(0, eq).Trim().ToLowerInvariant();
-                    string v = line.Substring(eq + 1).Trim();
-                    switch (k)
-                    {
-                        case "enabled": s.Enabled = ParseBool(v, s.Enabled); break;
-                        case "mode": { Mode m; if (Enum.TryParse(v, true, out m)) s.Mode = m; } break;
-                        case "duckpercent": s.DuckPercent = Clamp(ParseInt(v, s.DuckPercent), 0, 100); break;
-                        case "resumedelayms": s.ResumeDelayMs = Clamp(ParseInt(v, s.ResumeDelayMs), 500, 120000); break;
-                        case "startdelayms": s.StartDelayMs = Clamp(ParseInt(v, s.StartDelayMs), 0, 60000); break;
-                        case "fadeoutms": s.FadeOutMs = Clamp(ParseInt(v, s.FadeOutMs), 0, 10000); break;
-                        case "fadeinms": s.FadeInMs = Clamp(ParseInt(v, s.FadeInMs), 0, 10000); break;
-                        case "smartpauseaftersec": s.SmartPauseAfterSec = Clamp(ParseInt(v, s.SmartPauseAfterSec), 1, 3600); break;
-                        case "threshold":
-                            {
-                                float f;
-                                if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f) && f > 0 && f < 1) s.Threshold = f;
-                            }
-                            break;
-                        case "musicapps": { var l = SplitList(v); if (l.Count > 0) s.MusicApps = l; } break;
-                        case "ignoreapps": s.IgnoreApps = SplitList(v); break;
-                    }
-                }
+                s.Read(File.ReadAllLines(FilePath));
             }
             catch { }
             return s;
+        }
+
+        public void Read(string[] lines)
+        {
+            foreach (var raw in lines)
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#' || line[0] == '[') continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string k = line.Substring(0, eq).Trim().ToLowerInvariant();
+                string v = line.Substring(eq + 1).Trim();
+                switch (k)
+                {
+                    case "enabled": Enabled = ParseBool(v, Enabled); break;
+                    case "mode": { Mode m; if (Enum.TryParse(v, true, out m)) Mode = m; } break;
+                    case "duckpercent": DuckPercent = Clamp(ParseInt(v, DuckPercent), 0, 100); break;
+                    case "resumedelayms": ResumeDelayMs = Clamp(ParseInt(v, ResumeDelayMs), 500, 120000); break;
+                    case "startdelayms": StartDelayMs = Clamp(ParseInt(v, StartDelayMs), 0, 60000); break;
+                    case "fadeoutms": FadeOutMs = Clamp(ParseInt(v, FadeOutMs), 0, 10000); break;
+                    case "fadeinms": FadeInMs = Clamp(ParseInt(v, FadeInMs), 0, 10000); break;
+                    case "smartpauseaftersec": SmartPauseAfterSec = Clamp(ParseInt(v, SmartPauseAfterSec), 1, 3600); break;
+                    case "threshold":
+                        {
+                            float f;
+                            if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f) && f > 0 && f < 1) Threshold = f;
+                        }
+                        break;
+                    case "musicapps": { var l = SplitList(v); if (l.Count > 0) MusicApps = l; } break;
+                    case "ignoreapps": IgnoreApps = SplitList(v); break;
+                    case "atprayer": { PrayerAction a; if (Enum.TryParse(v, true, out a)) AtPrayer = a; } break;
+                    default:
+                        for (int i = 0; i < PrayerNames.Length; i++)
+                            if (PrayerNames[i] != null && k == "prayer" + PrayerNames[i].ToLowerInvariant()) Prayers[i] = ParseBool(v, Prayers[i]);
+                        break;
+                }
+            }
         }
 
         public void Save()
@@ -248,35 +275,46 @@ namespace Interlude
             try
             {
                 Directory.CreateDirectory(Dir);
-                var sb = new StringBuilder();
-                sb.AppendLine("; Interlude settings. Edit, save, then open the tray menu once to apply.");
-                sb.AppendLine("Enabled=" + (Enabled ? "1" : "0"));
-                sb.AppendLine("; Pause = pause the music | Duck = lower its volume | Smart = lower, then pause if the other audio keeps going");
-                sb.AppendLine("Mode=" + Mode);
-                sb.AppendLine("; Music volume while lowered, in % of its normal volume (0 = mute)");
-                sb.AppendLine("DuckPercent=" + DuckPercent);
-                sb.AppendLine("; PAUSE AFTER: how long the other audio must play before the music pauses/lowers (ms, 0 = instantly).");
-                sb.AppendLine("; Around 1000 skips short notification sounds.");
-                sb.AppendLine("StartDelayMs=" + StartDelayMs);
-                sb.AppendLine("; PAUSE EFFECT: fade the music out over this many ms before pausing (0 = cut, no fade)");
-                sb.AppendLine("FadeOutMs=" + FadeOutMs);
-                sb.AppendLine("; RESUME AFTER: how long the other audio must be quiet before the music comes back (ms, min 500)");
-                sb.AppendLine("ResumeDelayMs=" + ResumeDelayMs);
-                sb.AppendLine("; RESUME EFFECT: fade the music in over this many ms when it comes back (0 = cut, no fade)");
-                sb.AppendLine("FadeInMs=" + FadeInMs);
-                sb.AppendLine("; Smart mode: pause the music if the other audio lasts longer than this (seconds)");
-                sb.AppendLine("SmartPauseAfterSec=" + SmartPauseAfterSec);
-                sb.AppendLine("; Loudness that counts as 'playing' (0.0 - 1.0). Raise it if quiet background noise triggers Interlude.");
-                sb.AppendLine("Threshold=" + Threshold.ToString("0.####", CultureInfo.InvariantCulture));
-                sb.AppendLine("; Music apps Interlude controls, comma separated (part of the process name, e.g. spotify, musicbee, foobar2000)");
-                sb.AppendLine("MusicApps=" + string.Join(",", MusicApps));
-                sb.AppendLine("; Apps that never pause or lower the music, comma separated (e.g. discord, steam)");
-                sb.AppendLine("IgnoreApps=" + string.Join(",", IgnoreApps));
-                SafeFile.Write(FilePath, sb.ToString().TrimEnd().Split(new[] { "\r\n" }, StringSplitOptions.None));
+                SafeFile.Write(FilePath, Lines());
                 FileTime = File.GetLastWriteTimeUtc(FilePath);
                 FirstRun = false;
             }
             catch (Exception e) { ErrorLog.Write("saving the settings", e); }
+        }
+
+        // the settings file as it is written
+        public string[] Lines()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("; Interlude settings. Edit, save, then open the tray menu once to apply.");
+            sb.AppendLine("Enabled=" + (Enabled ? "1" : "0"));
+            sb.AppendLine("; Pause = pause the music | Duck = lower its volume | Smart = lower, then pause if the other audio keeps going");
+            sb.AppendLine("Mode=" + Mode);
+            sb.AppendLine("; Music volume while lowered, in % of its normal volume (0 = mute)");
+            sb.AppendLine("DuckPercent=" + DuckPercent);
+            sb.AppendLine("; PAUSE AFTER: how long the other audio must play before the music pauses/lowers (ms, 0 = instantly).");
+            sb.AppendLine("; Around 1000 skips short notification sounds.");
+            sb.AppendLine("StartDelayMs=" + StartDelayMs);
+            sb.AppendLine("; PAUSE EFFECT: fade the music out over this many ms before pausing (0 = cut, no fade)");
+            sb.AppendLine("FadeOutMs=" + FadeOutMs);
+            sb.AppendLine("; RESUME AFTER: how long the other audio must be quiet before the music comes back (ms, min 500)");
+            sb.AppendLine("ResumeDelayMs=" + ResumeDelayMs);
+            sb.AppendLine("; RESUME EFFECT: fade the music in over this many ms when it comes back (0 = cut, no fade)");
+            sb.AppendLine("FadeInMs=" + FadeInMs);
+            sb.AppendLine("; Smart mode: pause the music if the other audio lasts longer than this (seconds)");
+            sb.AppendLine("SmartPauseAfterSec=" + SmartPauseAfterSec);
+            sb.AppendLine("; Loudness that counts as 'playing' (0.0 - 1.0). Raise it if quiet background noise triggers Interlude.");
+            sb.AppendLine("Threshold=" + Threshold.ToString("0.####", CultureInfo.InvariantCulture));
+            sb.AppendLine("; Music apps Interlude controls, comma separated (part of the process name, e.g. spotify, musicbee, foobar2000)");
+            sb.AppendLine("MusicApps=" + string.Join(",", MusicApps));
+            sb.AppendLine("; Apps that never pause or lower the music, comma separated (e.g. discord, steam)");
+            sb.AppendLine("IgnoreApps=" + string.Join(",", IgnoreApps));
+            sb.AppendLine("; At prayer time, told by the Prayer times pill: Pause = pause the music | Tell = only ask you to | Off = nothing");
+            sb.AppendLine("AtPrayer=" + AtPrayer);
+            sb.AppendLine("; The prayers this counts for (1 = yes, 0 = no)");
+            for (int i = 0; i < PrayerNames.Length; i++)
+                if (PrayerNames[i] != null) sb.AppendLine("Prayer" + PrayerNames[i] + "=" + (Prayers[i] ? "1" : "0"));
+            return sb.ToString().TrimEnd().Split(new[] { "\r\n" }, StringSplitOptions.None);
         }
 
         static bool ParseBool(string v, bool def)
@@ -725,6 +763,7 @@ namespace Interlude
         readonly bool debug;
         Settings s;
         Settings incoming;
+        int prayerCome = -1; // the prayer whose time has just come, set from another thread
         volatile bool stopping;
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         Thread thread;
@@ -764,6 +803,8 @@ namespace Interlude
         }
 
         public void Update(Settings ns) { Interlocked.Exchange(ref incoming, ns); wake.Set(); }
+
+        public void Prayer(int index) { Interlocked.Exchange(ref prayerCome, index); wake.Set(); }
 
         public void Stop()
         {
@@ -840,6 +881,7 @@ namespace Interlude
 
             long now = clock.ElapsedMilliseconds;
             var all = audio.Update(now);
+            int prayer = Interlocked.Exchange(ref prayerCome, -1); // taken also while off: it must not count later
             {
                 var music = new List<AudioSession>();
                 bool otherAudible = false, musicAudible = false;
@@ -879,6 +921,8 @@ namespace Interlude
                     Post(music.Count);
                     return 3000;
                 }
+
+                if (prayer >= 0) AtPrayer(prayer, music, musicAudible);
 
                 if (otherAudible)
                 {
@@ -965,6 +1009,45 @@ namespace Interlude
                 smartDone = true;
                 if (PauseMusic(music) == 1) duckWanted = false;
             }
+        }
+
+        // A prayer time has come. The music is paused, or the user is asked to pause it. It is never brought back by
+        // itself afterwards: pressing play is for the user.
+        void AtPrayer(int prayer, List<AudioSession> music, bool audible)
+        {
+            var ms = media.Query(s, clock.ElapsedMilliseconds);
+            bool playing = ms.Music != null ? ms.MusicPlaying : audible; // a player without media controls can only be heard
+            var answer = s.AtPrayerTime(prayer, playing, holding && pausedByUs);
+            if (answer == PrayerAnswer.Nothing) return;
+
+            string name = prayer == 2 && DateTime.Today.DayOfWeek == DayOfWeek.Friday ? "Jumu'ah" : Settings.PrayerNames[prayer];
+            string title = "Time for " + name, text = "Please pause your music.";
+            if (answer == PrayerAnswer.KeepPaused)
+            {
+                LeavePaused();
+                title = "Paused for " + name;
+                text = "It will not start again by itself.";
+            }
+            else if (answer == PrayerAnswer.Pause)
+            {
+                int r = PauseMusic(music);
+                if (r == 0) return; // it stopped by itself just now
+                if (r == 1)
+                {
+                    LeavePaused();
+                    title = "Paused for " + name;
+                    text = "Press play when you are ready.";
+                }
+            }
+            Log("time for " + name + " -> " + answer);
+            ui.Notify(title, text);
+        }
+
+        // while another app still plays: neither bring the music back nor touch it again
+        void LeavePaused()
+        {
+            pausedByUs = duckWanted = false;
+            overridden = true;
         }
 
         void Release(List<AudioSession> music, bool resume) { Release(music, resume, s.FadeInMs); }
@@ -1463,6 +1546,213 @@ namespace Interlude
         }
     }
 
+    // ------------------------------------------------------------------ the card at prayer time
+    // Interlude's own notice, above the taskbar, in place of a Windows one. It never takes the keyboard away, and fades
+    // away by itself, though not while the pointer is on it.
+    class NoticeCard : Form
+    {
+        const int Room = 16, Gap = 12; // Room: for the shadow, round the card
+        internal const int Comes = 200, Stays = 6000, Goes = 300; // ms: to appear, until it starts to go, to go
+        readonly float k;
+        readonly bool dark = Theme.Current().Bg.GetBrightness() < 0.5f;
+        readonly string title, body;
+        readonly Action opened;
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 15 };
+        Rectangle card; // in the window
+        float drawn = -1;
+        int age, left, top, rise; // ms since it came up; where it ends up; how far it comes from
+
+        [StructLayout(LayoutKind.Sequential)] struct Blend { public byte Op, Flags, Alpha, Format; }
+        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr window, IntPtr screen, ref Point at, ref Size size, IntPtr source, ref Point from, int key, ref Blend blend, int flags);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr thing);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string title);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+        [StructLayout(LayoutKind.Sequential)] struct Edges { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Edges r);
+
+        public NoticeCard(string title, string body, Action opened)
+        {
+            this.title = title;
+            this.body = body;
+            this.opened = opened;
+            using (var g = CreateGraphics()) k = g.DpiX / 96f;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Text = "Interlude notice";
+            Cursor = Cursors.Hand;
+            timer.Tick += delegate { Step(); };
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x80000 | 0x08000000 | 0x80 | 0x8; // layered, never active, not in Alt+Tab, on top
+                return cp;
+            }
+        }
+
+        public void Pop()
+        {
+            using (var picture = Render(title, body, dark, k, out card))
+            {
+                Size = picture.Size;
+                Place();
+                Show();
+                timer.Start();
+                Step();
+            }
+        }
+
+        // The corner beside the clock: the bottom one, or the top one when the taskbar is up there.
+        void Place()
+        {
+            var screen = Screen.PrimaryScreen;
+            var area = screen.WorkingArea;
+            bool above = area.Top > screen.Bounds.Top;
+            int gap = (int)(Gap * k);
+            left = area.Right - gap - card.Width - card.X;
+            top = above ? area.Top + gap - card.Y : area.Bottom - gap - card.Bottom;
+            rise = (int)((above ? -14 : 14) * k);
+
+            // the Prayer times pill has a card of its own at this moment: this one does not lie over it
+            var other = FindWindow(null, "NetSpeedPill notice");
+            Edges r;
+            if (other == IntPtr.Zero || !IsWindowVisible(other) || !GetWindowRect(other, out r)) return;
+            var mine = new Rectangle(left + card.X, top + card.Y, card.Width, card.Height);
+            if (!mine.IntersectsWith(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom))) return;
+            top = above ? r.Bottom + gap - card.Y : r.Top - gap - card.Bottom;
+        }
+
+        // how solid the card is, so many ms after it came up
+        internal static float Solid(int age)
+        {
+            if (age < Comes) { float t = 1 - age / (float)Comes; return 1 - t * t * t; }
+            return age <= Stays ? 1 : Math.Max(0, 1 - (age - Stays) / (float)Goes);
+        }
+
+        void Step()
+        {
+            age += timer.Interval;
+            if (age > Comes && card.Contains(PointToClient(Cursor.Position))) age = Comes; // the pointer holds it
+            bool moves = SystemInformation.UIEffectsEnabled;
+            float solid = moves ? Solid(age) : age < Stays ? 1 : 0;
+            if (age >= Stays && solid <= 0) { Close(); return; }
+            if (solid != drawn)
+            {
+                drawn = solid;
+                Present(new Point(left, top + (age < Comes ? (int)(rise * (1 - solid)) : 0)), (byte)(255 * solid));
+            }
+            timer.Interval = age < Comes || age >= Stays ? 15 : 100;
+        }
+
+        void Present(Point at, byte alpha)
+        {
+            Rectangle c;
+            using (var picture = Render(title, body, dark, k, out c))
+            {
+                IntPtr screen = GetDC(IntPtr.Zero), memory = CreateCompatibleDC(screen), bitmap = picture.GetHbitmap(Color.FromArgb(0)), old = SelectObject(memory, bitmap);
+                try
+                {
+                    var size = picture.Size;
+                    var from = Point.Empty;
+                    var blend = new Blend { Alpha = alpha, Format = 1 };
+                    UpdateLayeredWindow(Handle, screen, ref at, ref size, memory, ref from, 0, ref blend, 2);
+                }
+                finally
+                {
+                    SelectObject(memory, old);
+                    DeleteObject(bitmap);
+                    DeleteDC(memory);
+                    ReleaseDC(IntPtr.Zero, screen);
+                }
+            }
+        }
+
+        // The whole card as a picture with see-through surroundings: small and flat. A note, what happened, and one quiet
+        // line under it.
+        internal static Bitmap Render(string title, string body, bool dark, float k, out Rectangle card)
+        {
+            Func<float, int> px = v => (int)Math.Round(v * k);
+            Color back = dark ? Color.FromArgb(23, 25, 30) : Color.FromArgb(251, 251, 252);
+            Color ink = dark ? Color.FromArgb(243, 243, 244) : Color.FromArgb(26, 28, 33);
+            Color muted = dark ? Color.FromArgb(162, 166, 174) : Color.FromArgb(90, 95, 105);
+            Color violet = dark ? Color.FromArgb(221, 176, 255) : Color.FromArgb(122, 72, 168);
+
+            using (var strong = new Font("Segoe UI Semibold", px(13), FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var small = new Font("Segoe UI", px(12), FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var signs = new Font("Segoe MDL2 Assets", px(16), FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var format = (StringFormat)StringFormat.GenericTypographic.Clone())
+            {
+                format.FormatFlags |= StringFormatFlags.NoWrap;
+                int textLeft = px(42), after = px(18), room = px(Room), wide = px(260);
+                using (var probe = new Bitmap(1, 1))
+                using (var g = Graphics.FromImage(probe))
+                {
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    float longest = Math.Max(g.MeasureString(title, strong, 2000, format).Width, g.MeasureString(body, small, 2000, format).Width);
+                    wide = Math.Max(wide, textLeft + (int)Math.Ceiling(longest) + after); // longer words make it wider, not taller
+                }
+                card = new Rectangle(room, room, wide, px(56));
+
+                var picture = new Bitmap(card.Width + 2 * room, card.Height + 2 * room, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(picture))
+                using (var shape = Gfx.Round(card, px(8)))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+
+                    for (int i = px(10); i > 0; i -= 2) // a faint shadow, to lift it off what is behind
+                        using (var b = new SolidBrush(Color.FromArgb(dark ? 11 : 6, 0, 0, 0)))
+                        using (var p = Gfx.Round(new RectangleF(card.X - i, card.Y - i + px(4), card.Width + 2 * i, card.Height + 2 * i), px(8) + i))
+                            g.FillPath(b, p);
+
+                    g.CompositingMode = CompositingMode.SourceCopy; // no shadow shows through the card
+                    using (var b = new SolidBrush(back)) g.FillPath(b, shape);
+                    g.CompositingMode = CompositingMode.SourceOver;
+                    using (var pen = new Pen(Color.FromArgb(26, dark ? Color.White : Color.Black), Math.Max(1f, k))) g.DrawPath(pen, shape);
+
+                    using (var centred = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                    using (var b = new SolidBrush(violet))
+                        g.DrawString("\uE8D6", signs, b, new RectangleF(card.X + px(10), card.Y, px(24), card.Height), centred);
+                    using (var b = new SolidBrush(ink)) g.DrawString(title, strong, b, new PointF(card.X + textLeft, card.Y + px(10)), format);
+                    using (var b = new SolidBrush(muted)) g.DrawString(body, small, b, new PointF(card.X + textLeft, card.Y + px(29)), format);
+                }
+                return picture;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // a click does not take the keyboard from what has it
+            base.WndProc(ref m);
+        }
+
+        // a click on it opens Interlude
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || !card.Contains(e.Location)) return;
+            var then = opened;
+            Close();
+            if (then != null) then();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) timer.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     // ------------------------------------------------------------------ settings panel (stays open while you change things)
     class SettingsPanel : Form
     {
@@ -1471,10 +1761,10 @@ namespace Interlude
         readonly float k;
         readonly Font fTitle, fSmall, fHead, fBody;
         readonly Toggle tgEnabled;
-        readonly Label lblTitle, lblStatus, lblDesc, hMode, hStop, hBack, hIgnore;
-        readonly Segmented segMode, segStart, segFadeOut, segDuck, segSmart, segResume, segFadeIn;
+        readonly Label lblTitle, lblStatus, lblDesc, hMode, hStop, hBack, hPrayer, hIgnore;
+        readonly Segmented segMode, segStart, segFadeOut, segDuck, segSmart, segResume, segFadeIn, segPrayer;
         readonly Label rStart, rFadeOut, rDuck, rSmart, rResume, rFadeIn;
-        readonly Chips chips;
+        readonly Chips chips, prayers;
         readonly CheckRow chkStartup;
         readonly LinkBtn lnkFile, lnkQuit;
         readonly List<int> lines = new List<int>();
@@ -1544,6 +1834,13 @@ namespace Interlude
             rFadeIn = MakeLabel("Fade in", fBody, t.Text);
             segFadeIn = Seg(new[] { "Off", "0.5s", "1s", "2s", "3s" }, new[] { 0, 500, 1000, 2000, 3000 }, v => S.FadeInMs = v);
 
+            hPrayer = MakeLabel("AT PRAYER TIME" + Util.Dot + "needs the Prayer times pill", fHead, t.Sub);
+            segPrayer = Seg(new[] { "Pause music", "Only tell me", "Nothing" }, new[] { 0, 1, 2 }, v => S.AtPrayer = (PrayerAction)v);
+            prayers = new Chips(t, k) { Items = Settings.PrayerNames.Where(n => n != null).ToList() };
+            prayers.IsOn = n => S.Prayers[Array.IndexOf(Settings.PrayerNames, n)];
+            prayers.Toggled += n => { int i = Array.IndexOf(Settings.PrayerNames, n); S.Prayers[i] = !S.Prayers[i]; app.Changed(); };
+            Controls.Add(prayers);
+
             hIgnore = MakeLabel("NEVER PAUSE FOR" + Util.Dot + "click an app to ignore it", fHead, t.Sub);
             chips = new Chips(t, k) { Empty = "Apps that play sound will show up here." };
             chips.IsOn = n => S.IgnoreApps.Contains(n);
@@ -1601,6 +1898,7 @@ namespace Interlude
             segSmart.Value = s.SmartPauseAfterSec;
             segResume.Value = s.ResumeDelayMs <= 500 ? 500 : s.ResumeDelayMs;
             segFadeIn.Value = s.FadeInMs;
+            segPrayer.Value = (int)s.AtPrayer;
 
             hStop.Text = pause ? "STOPPING THE MUSIC" : "LOWERING THE MUSIC";
             hBack.Text = pause ? "BRINGING IT BACK" : "TURNING IT BACK UP";
@@ -1689,6 +1987,17 @@ namespace Interlude
             y = Row(rFadeIn, segFadeIn, y, true, P, labelW, inner, rowH);
 
             y += Px(4); lines.Add(y); y += Px(12);
+            hPrayer.Location = new Point(P - Px(2), y); y += Px(22);
+            segPrayer.Bounds = new Rectangle(P, y, inner, rowH); y += rowH + Px(8);
+            bool which = S.AtPrayer != PrayerAction.Off;
+            prayers.Visible = which; // reads as false until the panel is shown, so it is not asked
+            if (which)
+            {
+                int ph = prayers.Arrange(inner);
+                prayers.Bounds = new Rectangle(P, y, inner, ph); y += ph + Px(8);
+            }
+
+            y += Px(4); lines.Add(y); y += Px(12);
             hIgnore.Location = new Point(P - Px(2), y); y += Px(22);
             int ch = chips.Arrange(inner);
             chips.Bounds = new Rectangle(P, y, inner, ch); y += ch + Px(14);
@@ -1766,6 +2075,7 @@ namespace Interlude
         internal string StatusText = "Starting...";
         internal int StatusIcon = 1;
         SettingsPanel panel;
+        NoticeCard notice;
         int panelClosedAt = -100000;
         volatile bool exiting;
         public const string ShowEventName = @"Local\Interlude.ShowPanel";
@@ -1819,6 +2129,7 @@ namespace Interlude
 
             engine = new Engine(this, settings.Clone(), debug);
             engine.Start();
+            HubLink.HearPrayers(engine.Prayer);
             HubLink.Listen(delegate { if (!exiting && invoker.IsHandleCreated) invoker.BeginInvoke((MethodInvoker)ReloadIfEdited); });
             SystemEvents.SessionEnding += delegate { engine.Stop(); };
 
@@ -1905,6 +2216,24 @@ namespace Interlude
         }
 
         // Called from the engine thread.
+        public void Notify(string title, string text)
+        {
+            if (exiting || !invoker.IsHandleCreated) return;
+            try
+            {
+                invoker.BeginInvoke((MethodInvoker)delegate
+                {
+                    if (exiting) return;
+                    if (notice != null) notice.Close();
+                    notice = new NoticeCard(title, text, delegate { ShowPanel(); });
+                    notice.FormClosed += delegate { notice = null; Native.TrimMemory(); };
+                    notice.Pop();
+                });
+            }
+            catch (InvalidOperationException) { } // closing meanwhile
+        }
+
+        // Called from the engine thread.
         public void SetStatus(string text, int icon)
         {
             if (exiting || !invoker.IsHandleCreated) return;
@@ -1929,6 +2258,7 @@ namespace Interlude
             if (exiting) return;
             exiting = true;
             engine.Stop();
+            if (notice != null) notice.Close();
             tray.Visible = false;
             tray.Dispose();
             ExitThread();
@@ -1947,6 +2277,11 @@ namespace Interlude
             using (var p = Process.GetCurrentProcess())
                 return string.Format("handles={0} gdi={1} user={2} private={3:0.0}MB",
                     p.HandleCount, GetGuiResources(p.Handle, 0), GetGuiResources(p.Handle, 1), p.PrivateMemorySize64 / 1048576.0);
+        }
+
+        static float ScreenScale()
+        {
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f;
         }
 
         public static void Run(string folder)
@@ -1972,6 +2307,20 @@ namespace Interlude
                         }
                     }
                     if (round == 3 || round % 50 == 0) sb.AppendLine("round " + round + ": " + Counts());
+                }
+                for (int i = 0; i < 4; i++) // the card at prayer time: paused and asked, dark and light
+                {
+                    Rectangle card;
+                    bool paused = i < 2, dark = i % 2 == 0;
+                    using (var picture = NoticeCard.Render(paused ? "Paused for Asr" : "Time for Asr", paused ? "Press play when you are ready." : "Please pause your music.",
+                        dark, ScreenScale(), out card))
+                    using (var on = new Bitmap(picture.Width, picture.Height))
+                    using (var g = Graphics.FromImage(on))
+                    {
+                        g.Clear(dark ? Color.FromArgb(58, 66, 82) : Color.FromArgb(160, 170, 188));
+                        g.DrawImage(picture, 0, 0, picture.Width, picture.Height);
+                        on.Save(Path.Combine(folder, "card-" + (paused ? "paused" : "ask") + (dark ? "-dark" : "-light") + ".png"), ImageFormat.Png);
+                    }
                 }
                 sb.AppendLine("OK");
             }

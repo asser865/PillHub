@@ -16,7 +16,7 @@ Small useful pills on your Windows taskbar, all in one app. Switch each one on o
 | **Prayer times** | The next prayer and how long is left |
 | **PhoneSend** | Sends text, photos and files between your PC and your phone through your own Telegram bot |
 | **PulsePill** | Processor, memory and graphics use, a memory boost and a cleanup of temporary files |
-| **Interlude** | Pauses or lowers your music while another app plays sound |
+| **Interlude** | Pauses or lowers your music while another app plays sound, and pauses it at prayer time |
 
 ## Install
 
@@ -35,7 +35,7 @@ Tested on Windows 10. Made for Windows 11 too, but not tested there yet.
 
 ## The first time
 
-A short tour opens. Turn on the switch of each pill you want, and it appears on your taskbar. Most work at once. These ask for one thing first and tell you what to do:
+A short guide opens. It shows five things, and you do each one with real pills: switch one on, add a second, put them together, take one out, and give it a colour. You can skip it. Most pills work at once. These ask for one thing first and tell you what to do:
 
 | Pill | What it needs |
 | --- | --- |
@@ -52,12 +52,12 @@ A short tour opens. Turn on the switch of each pill you want, and it appears on 
 | Change between them | Turn the mouse wheel, or click the two dots |
 | Take one out again | Press and hold it until it lifts, then drag |
 | Keep a pill where it is | Right-click it, **Lock position** |
-| Change how pills look | **Appearance** in the Pill Hub window |
-| See the tour again | **Hub settings** |
+| Change how pills look | **Look** on the pill's page, or **Settings**, then **Look** for all pills |
+| See the guide again | **Settings**, then **Help**, then **Start**. Your pills can be put back as they were at the end |
 
 When the taskbar is full, pills share a place by themselves, so none disappears.
 
-![Pills can share a place](docs/pictures/tour.png)
+![Net speed and Prayer times share one place](docs/pictures/stack.png)
 
 Updates and new pills show up in the app by themselves. Your settings are kept, and a pill that does not start after an update goes back to the version before.
 

@@ -28,7 +28,7 @@ class SetupWindow : Window
         return new SetupWindow(there == null ? "Install Pill Hub" : update ? "Update Pill Hub to " + own : "Install Pill Hub again",
             there == null ? "Small, light pills for your Windows taskbar. Switch on the ones you like, drag them into place and lock them there."
                 : "You have version " + there + ". Your pills, settings and history stay as they are.",
-            "Start with Windows", "Your pills are there when you sign in. You can change it later in Hub settings.", withWindows,
+            "Start with Windows", "Your pills are there when you sign in. You can change it later under Settings.", withWindows,
             there == null ? "Install" : update ? "Update" : "Install again", null, pills);
     }
 

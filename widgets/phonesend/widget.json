@@ -1,9 +1,10 @@
 {
   "id": "phonesend",
   "name": "PhoneSend",
-  "version": "2.5.2", "notes": "A right-click opens PhoneSend's own menu, and its icon beside the clock is there only without the pill",
+  "version": "2.6.0", "notes": "Taking the pill out of a stack works every time, and it stays on Windows 11 while Search is open",
   "author": "asser865",
-  "description": "Sends text, photos and files between this PC and your phone, without a cable. They go through a Telegram bot that belongs only to you.",
+  "description": "Text, photos and files between this PC and your phone.",
+  "light": "#7CE3BE",
   "uses": [
     { "what": "Click", "does": "Opens PhoneSend, to write something or to see what arrived." },
     { "what": "Drop", "does": "Drag a file, a picture or some text onto the pill, and it goes to your phone." },
@@ -13,19 +14,22 @@
   "args": "--background",
   "icon": "icon.png",
   "preview": "preview.png",
+  "setup": {
+    "title": "PhoneSend needs your phone first",
+    "text": "Connect it in the window of PhoneSend, now or later. Then the pill comes to the bar."
+  },
   "open": {
     "label": "Open PhoneSend",
     "args": ""
   },
   "groups": [
-    { "name": "On the taskbar", "about": "Where you see PhoneSend." },
-    { "name": "Sending and receiving", "about": "What happens without opening it." },
+    { "name": "Sending and receiving", "icon": "E724", "about": "What happens without opening it." },
     { "name": "Appearance", "about": "Automatic adds a background only when needed." }
   ],
   "settings": [
     {
       "key": "pill",
-      "group": "On the taskbar",
+      "group": "Taskbar",
       "label": "Show the pill",
       "help": "Without it, PhoneSend is only an icon beside the clock.",
       "type": "toggle",

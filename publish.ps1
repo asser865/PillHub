@@ -5,7 +5,14 @@
 #   .\publish.ps1                                           publish everything whose version is higher than online
 #   .\publish.ps1 -Remove coffee-timer                      take a pill off the list (people who have it keep it)
 #   .\publish.ps1 -LocalFolder C:\somewhere                 write the files there instead, to try it out
-param([string]$Id, [string]$Version, [string]$Notes, [string]$Remove, [string]$LocalFolder)
+#
+# Step by step: write  "share": 10  or  "preview": true  beside the version in version.json or widget.json, and the new version
+# goes to 10 of 100 installations, or only to those who want previews. Then, without building anything:
+#   .\publish.ps1 -Reach hub -Share 50                      now to 50 of 100. With 100 it is the version for everybody
+#   .\publish.ps1 -Pause hub                                offer it to nobody, at once. Who has it keeps it
+#   .\publish.ps1 -Resume hub                               go on where it was
+#   .\publish.ps1 -State                                    who is offered what
+param([string]$Id, [string]$Version, [string]$Notes, [string]$Remove, [string]$LocalFolder, [string]$Reach, [ValidateRange(0, 100)][int]$Share = -1, [string]$Pause, [string]$Resume, [switch]$State)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $utf8 = New-Object Text.UTF8Encoding $false
@@ -21,7 +28,7 @@ function Get-Sha([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SH
 function Get-SourceSha([string[]]$places) {
     $lines = foreach ($f in $places | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File } | Sort-Object FullName) {
         # the version and the notes are not a change in themselves
-        if ($f.Name -in 'widget.json', 'version.json') { (([IO.File]::ReadAllText($f.FullName) -replace '"(version|notes)"\s*:\s*"(\\.|[^"\\])*"\s*,?', '') -replace '\s+', '') }
+        if ($f.Name -in 'widget.json', 'version.json') { (([IO.File]::ReadAllText($f.FullName) -replace '"(version|notes)"\s*:\s*"(\\.|[^"\\])*"\s*,?', '' -replace '"(share|preview)"\s*:\s*\w+\s*,?', '') -replace '\s+', '') }
         else { "$($f.Name) $(Get-Sha $f.FullName)" }
     }
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -29,6 +36,31 @@ function Get-SourceSha([string[]]$places) {
 }
 
 $about = 'Download **PillHub-Setup.exe**, open it and click Install. PillHub.zip is the same without installing. The other files are the updates that Pill Hub installs by itself.'
+
+# The list has two parts: what everybody is offered, and under "next" the versions that are not for everybody (yet). A hub up to
+# 1.5.2 does not know "next", so it only ever sees the first part.
+function Get-Entry($list, [string]$id) { if ($list) { if ($id -eq 'hub') { $list.hub } else { @($list.widgets) | Where-Object { $_ -and $_.id -eq $id } } } }
+function New-List($list) {
+    $new = @{ hub = $list.hub; widgets = [ordered]@{} }
+    foreach ($o in @($list.widgets)) { if ($o) { $new.widgets[$o.id] = $o } }
+    $new
+}
+function Set-Entry($part, [string]$id, $entry) {
+    if ($id -eq 'hub') { $part.hub = $entry } elseif ($entry) { $part.widgets[$id] = $entry } else { $part.widgets.Remove($id) }
+}
+function Set-Field($entry, [string]$name, $value) {
+    if ($entry -is [Collections.IDictionary]) { $entry.Remove($name); if ($null -ne $value) { $entry[$name] = $value } }
+    else { $entry.PSObject.Properties.Remove($name); if ($null -ne $value) { $entry | Add-Member $name $value } }
+}
+function Get-ListText($all, $next) {
+    $list = [ordered]@{ hub = $all.hub; widgets = @($all.widgets.Values) }
+    if ($next.hub -or $next.widgets.Count) { $list.next = [ordered]@{ widgets = @($next.widgets.Values) }; if ($next.hub) { $list.next.hub = $next.hub } }
+    $list | ConvertTo-Json -Depth 8
+}
+function Get-Who($entry) {
+    if ($entry.paused) { 'paused: nobody' }
+    else { "$(if ($null -ne $entry.share) { "$($entry.share) of 100" } else { 'all' })$(if ($entry.preview) { ' who want previews' })" }
+}
 
 function gh-do { & gh @args; if ($LASTEXITCODE -ne 0) { throw "GitHub refused: gh $($args[0..1] -join ' ')" } }
 
@@ -91,16 +123,58 @@ try {
         }
     }
 
+    $all = New-List $online; $next = New-List $online.next
+
+    # ---- who gets it, without a new version ----
+
+    $change = $Reach + $Pause + $Resume
+    if ($State -or $change) {
+        if (-not $online) { throw 'Nothing is published yet.' }
+        if ($change) {
+            if (@($Reach, $Pause, $Resume | Where-Object { $_ }).Count -ne 1) { throw 'One at a time: -Reach, -Pause or -Resume.' }
+            if ($Reach -and $Share -lt 0) { throw "Say to how many of 100 too, for example:  .\publish.ps1 -Reach $Reach -Share 50" }
+            $entry = Get-Entry $online.next $change
+            if (-not $entry -and $Pause) { $entry = Get-Entry $online $change; Set-Entry $all $change $null } # so that hubs up to 1.5.2 do not see it either
+            if (-not $entry) { throw "There is no version of '$change' $(if ($Pause) { 'in the list' } else { 'that is not already for everybody' }). See:  .\publish.ps1 -State" }
+            if ($Pause) { Set-Field $entry 'paused' $true }
+            else {
+                Set-Field $entry 'paused' $null
+                if ($Reach) { Set-Field $entry 'preview' $null; Set-Field $entry 'share' $(if ($Share -lt 100) { $Share }) }
+            }
+            $forAll = -not $entry.paused -and -not $entry.preview -and $null -eq $entry.share
+            Set-Entry $next $change $(if (-not $forAll) { $entry })
+            if ($forAll) { Set-Entry $all $change $entry }
+            [IO.File]::WriteAllText("$work\catalog.json", (Get-ListText $all $next), $utf8)
+            if ($LocalFolder) { Copy-Item "$work\catalog.json" $LocalFolder -Force } else { gh-do release upload $tag "$work\catalog.json" --repo $repo --clobber | Out-Null }
+        }
+        foreach ($part in $all, $next) {
+            if ($part.hub) { '  {0,-14} {1,-9} {2}' -f 'Pill Hub', $part.hub.version, (Get-Who $part.hub) }
+            foreach ($o in $part.widgets.Values) { '  {0,-14} {1,-9} {2}' -f $o.name, $o.version, (Get-Who $o) }
+        }
+        return
+    }
+
     # ---- build, and choose what is new ----
 
     & "$here\build.ps1"
     $out = New-Item -ItemType Directory (Join-Path $work 'out')
-    $pills = [ordered]@{}
-    foreach ($o in @($online.widgets)) { if ($o -and $o.id -ne $Remove) { $pills[$o.id] = $o } }
     $upload = @(); $news = @()
     if ($Remove) {
         if (Test-Path "$here\widgets\$Remove") { throw "widgets\$Remove is still here and would be published again. Move that folder away first." }
+        Set-Entry $all $Remove $null; Set-Entry $next $Remove $null
         $news += "  $Remove is taken off the list"
+    }
+
+    # the highest version that anybody is offered: one that only some have must not be published again to all
+    function Get-Newest([string]$id) {
+        $a = Get-Entry $online $id; $b = Get-Entry $online.next $id
+        if ($a -and $b) { if ((Get-Number $a.version) -ge (Get-Number $b.version)) { $a } else { $b } } elseif ($a) { $a } else { $b }
+    }
+    function Add-Offer([string]$id, $offer, $info) {
+        if ($null -ne $info.share -and $info.share -lt 100) { $offer.share = [int]$info.share }
+        if ($info.preview) { $offer.preview = $true }
+        if ($null -ne $offer.share -or $offer.preview) { Set-Entry $next $id $offer }
+        else { Set-Entry $all $id $offer; Set-Entry $next $id $null }
     }
 
     foreach ($w in Get-ChildItem "$here\widgets" -Directory) {
@@ -111,7 +185,7 @@ try {
         if ($how.sdk) { $places += "$here\sdk\Pill.cs" }
         if ($how.sdk -or $how.bar) { $places += "$here\shared" } else { foreach ($name in $how.shared) { $places += "$here\shared\$name" } }
         $mark = Get-SourceSha $places
-        $before = $pills[$info.id]
+        $before = Get-Newest $info.id
         if ($before -and (Get-Number $info.version) -le (Get-Number $before.version)) {
             if ($before.source -ne $mark) { Write-Warning "$($info.name) was changed, but its version is still $($info.version), so it is not published. Publish it with:  .\publish.ps1 $($info.id) <new version> `"What is new`"" }
             continue
@@ -123,12 +197,12 @@ try {
         $offer = [ordered]@{ id = $info.id; name = $info.name; description = $info.description; version = $info.version; url = $file; sha256 = Get-Sha $package; size = (Get-Item $package).Length; notes = "$($info.notes)"; source = $mark }
         if ($info.minHub) { $offer.minHub = $info.minHub }
         if ($info.icon) { $offer.icon = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$($w.FullName)\$($info.icon)")) }
-        $pills[$info.id] = [pscustomobject]$offer
-        $news += "  $($info.name) $($info.version)$(if (-not $before) { ' (new)' })"
+        Add-Offer $info.id $offer $info
+        $news += "  $($info.name) $($info.version)$(if (-not $before) { ' (new)' }), for $(Get-Who $offer)"
     }
 
     $own = Read-Json "$here\hub\version.json"
-    $hub = $online.hub
+    $hub = Get-Newest 'hub'
     $mark = Get-SourceSha @("$here\hub", "$here\setup")
     if (-not $hub -or (Get-Number $own.version) -gt (Get-Number $hub.version)) {
         $file = "PillHub-$($own.version).exe"
@@ -137,7 +211,8 @@ try {
         Copy-Item "$here\dist\PillHub-Setup.exe" $out
         $upload += $file, 'PillHub-Setup.exe'
         $hub = [ordered]@{ version = $own.version; url = $file; sha256 = Get-Sha "$out\$file"; size = (Get-Item "$out\$file").Length; notes = "$($own.notes)"; source = $mark }
-        $news += "  Pill Hub $($own.version)"
+        Add-Offer 'hub' $hub $own
+        $news += "  Pill Hub $($own.version), for $(Get-Who $hub)"
     }
     elseif ($hub.source -ne $mark) { Write-Warning "Pill Hub itself was changed, but its version is still $($own.version), so it is not published. Publish it with:  .\publish.ps1 hub <new version> `"What is new`"" }
 
@@ -146,8 +221,7 @@ try {
     # ---- send: first the packages and the installer, then the ZIP, and last the list that points to them ----
 
     Copy-Item "$here\dist\PillHub.zip" $out
-    $list = [ordered]@{ hub = $hub; widgets = @($pills.Values) }
-    [IO.File]::WriteAllText("$out\catalog.json", ($list | ConvertTo-Json -Depth 6), $utf8)
+    [IO.File]::WriteAllText("$out\catalog.json", (Get-ListText $all $next), $utf8)
     foreach ($file in $upload + 'PillHub.zip' + 'catalog.json') {
         if ($LocalFolder) { Copy-Item "$out\$file" $LocalFolder -Force }
         else { gh-do release upload $tag "$out\$file" --repo $repo --clobber | Out-Null }

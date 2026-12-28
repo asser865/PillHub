@@ -1,10 +1,11 @@
 {
   "id": "interlude",
   "name": "Interlude",
-  "version": "1.4.0", "notes": "It asks which music player you use, changes from Pill Hub count at once, and the right-click menu looks like that of the other pills",
+  "version": "1.5.0", "notes": "It pauses your music at prayer time, together with the Prayer times pill",
   "author": "asser865",
   "minWindows": 17763,
-  "description": "Pauses your music, or turns it down, while another app plays sound, and brings it back afterwards. Made for calls, videos and games.",
+  "description": "Pauses your music while something else plays sound.",
+  "light": "#DDB0FF",
   "uses": [
     { "what": "Place", "does": "Interlude has no pill. It is a small icon beside the clock." },
     { "what": "Click", "does": "Shows what it is doing now, and lets you switch it off for a while." }
@@ -22,9 +23,10 @@
     "args": ""
   },
   "groups": [
-    { "name": "Behaviour", "about": "What happens to your music." },
-    { "name": "Timing", "about": "How quickly it steps in, and how softly." },
-    { "name": "Apps", "about": "Which apps it ignores, and which music it may stop." }
+    { "name": "Behaviour", "icon": "E769", "about": "What happens to your music." },
+    { "name": "Timing", "icon": "E916", "about": "How quickly it steps in, and how softly." },
+    { "name": "Prayer times", "icon": "E823", "about": "Quiets your music when a prayer time comes. Needs the Prayer times pill." },
+    { "name": "Apps", "icon": "E71D", "about": "Which apps it ignores, and which music it may stop." }
   ],
   "settings": [
     {
@@ -115,6 +117,66 @@
         { "value": "2000", "label": "2 s" },
         { "value": "3000", "label": "3 s" }
       ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "AtPrayer",
+      "group": "Prayer times",
+      "label": "At prayer time",
+      "help": "If the music player has no media controls, you are asked to pause it yourself.",
+      "type": "choice",
+      "default": "Pause",
+      "options": [
+        { "value": "Pause", "label": "Pause" },
+        { "value": "Tell", "label": "Only tell me" },
+        { "value": "Off", "label": "Nothing" }
+      ],
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "PrayerFajr",
+      "group": "Prayer times",
+      "label": "Fajr",
+      "needs": { "key": "AtPrayer", "is": ["Pause", "Tell"] },
+      "type": "toggle",
+      "default": "1",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "PrayerDhuhr",
+      "group": "Prayer times",
+      "label": "Dhuhr",
+      "help": "On Friday: Jumu'ah.",
+      "needs": { "key": "AtPrayer", "is": ["Pause", "Tell"] },
+      "type": "toggle",
+      "default": "1",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "PrayerAsr",
+      "group": "Prayer times",
+      "label": "Asr",
+      "needs": { "key": "AtPrayer", "is": ["Pause", "Tell"] },
+      "type": "toggle",
+      "default": "1",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "PrayerMaghrib",
+      "group": "Prayer times",
+      "label": "Maghrib",
+      "needs": { "key": "AtPrayer", "is": ["Pause", "Tell"] },
+      "type": "toggle",
+      "default": "1",
+      "file": "%APPDATA%/Interlude/settings.ini"
+    },
+    {
+      "key": "PrayerIsha",
+      "group": "Prayer times",
+      "label": "Isha",
+      "needs": { "key": "AtPrayer", "is": ["Pause", "Tell"] },
+      "type": "toggle",
+      "default": "1",
       "file": "%APPDATA%/Interlude/settings.ini"
     },
     {

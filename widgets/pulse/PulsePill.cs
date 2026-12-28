@@ -10,11 +10,19 @@ using System.Threading;
 [assembly: AssemblyTitle("PulsePill")]
 [assembly: AssemblyDescription("Local CPU, memory and GPU monitor")]
 [assembly: AssemblyProduct("PulsePill")]
-[assembly: AssemblyVersion("1.8.2.0")]
+[assembly: AssemblyVersion("1.9.0.0")]
 
 static class Log
 {
-    public static void Write(Exception e) { Trace.WriteLine(e.Message); }
+    static readonly string Folder=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), Version=Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+    static string last; // the same one again and again is written once
+    public static void Write(Exception e)
+    {
+        string text=e.ToString();
+        if(text==last) return;
+        last=text;
+        Journal.Write(Path.Combine(Folder,"error.txt"),Version,"pulse",Journal.Error,text);
+    }
 }
 
 sealed class Pulse : Layer
@@ -212,7 +220,7 @@ sealed class Pulse : Layer
         if(changed || !Native.IsWindowVisible(Handle)) Draw();
         if(!Native.IsWindowVisible(Handle)) Native.ShowWindow(Handle,8);
         if(s.Inside) BarPlace.KeepOnTop(Handle);
-        else if(s.Bar) Native.SetWindowPos(Handle,(IntPtr)(-1),0,0,0,0,0x13); // a click on the bar covers it
+        else if(s.Bar) BarPlace.Raise(Handle); // a click on the bar covers it
         if(scaled && Panel.Visible) Panel.Render();
     }
     void Draw()
@@ -251,7 +259,7 @@ sealed class Pulse : Layer
         menu.Add("\uE74C","Empty the file cache","asks for your permission",Panel.FlushFileCache);
         menu.Add("\uE7F4","Task Manager",null,Panel.Manager);
         PillLines.Place(menu,true,place.Locked,place.HasHome,place.SetLocked,place.Reset);
-        PillLines.Stack(menu,place.Sharing>1,place.Stack!=0,!place.Quiet,delegate(bool on) {place.SetQuiet(!on);},place.TakeOut);
+        PillLines.Stack(menu,place.Sharing>1,place.CanTakeOut,!place.Quiet,delegate(bool on) {place.SetQuiet(!on);},delegate {place.TakeOut();});
         if(!HubLink.HasSettings) // alone, without the hub's window
         {
             var every=new uint[]{1,2,5};

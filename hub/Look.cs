@@ -1,5 +1,5 @@
-// The colours of the window. They come from the desktop it stands on: dark or light as Windows is, with its accent colour
-// and its wallpaper, so that the hub looks like a part of the taskbar it is about.
+// The colours of the window: dark or light as Windows is, and one coloured light, that of the pill that is open. Glass.cs
+// draws what shines through.
 using System;
 using System.IO;
 using System.Windows;
@@ -15,15 +15,27 @@ static class Look
         return found is int ? (int)found : usual;
     }
 
-    public static bool IsDark { get { return Number(@"CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) == 0; } }
+    internal static bool? Asked; // by a test, which looks at both
+    public static bool IsDark { get { return Asked ?? Number(@"CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) == 0; } }
 
-    public static Color Accent
+    // the light behind the glass while no pill is open: that of the settings, and of the list of all pills
+    public static readonly Color OfHub = C(0xB9C2FF), OfAll = C(0x8CCBFF);
+    static readonly int[] Lamps = { 0x8CCBFF, 0xFFCE85, 0x7CE3BE, 0xFF9E8F, 0xDDB0FF, 0xB9C2FF };
+
+    // each pill has a light of its own; one that names none in its widget.json always gets the same
+    public static Color LampOf(string pill, string named)
     {
-        get
+        int rgb;
+        Color c;
+        if (named != null && named.Length == 7 && named[0] == '#' && int.TryParse(named.Substring(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out rgb)) c = C(rgb);
+        else
         {
-            int bgr = Number("DWM", "AccentColor", unchecked((int)0xFFED8C33)); // red is the lowest byte
-            return Color.FromRgb((byte)bgr, (byte)(bgr >> 8), (byte)(bgr >> 16));
+            int sum = 0;
+            foreach (char letter in pill) sum = (sum * 31 + letter) & 0xFFFFFF;
+            c = C(Lamps[sum % Lamps.Length]);
         }
+        while (Contrast(c, Slate) < 7) c = Mix(c, Colors.White, 0.1); // a dark one would give no light
+        return c;
     }
 
     // ---- contrast, as the accessibility rules measure it: 3 for shapes, 4.5 for text ----
@@ -36,52 +48,84 @@ static class Look
         return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
     }
 
-    static Color Mix(Color a, Color b, double part)
+    public static Color Mix(Color a, Color b, double part)
     {
         return Color.FromRgb((byte)(a.R + (b.R - a.R) * part), (byte)(a.G + (b.G - a.G) * part), (byte)(a.B + (b.B - a.B) * part));
     }
 
-    // any accent colour is allowed in Windows, also one that could not be seen on this page: it is moved until it can
-    public static Color Visible(Color accent, Color page, bool dark)
+    // one see-through colour on another, as one
+    public static Color Over(Color top, Color below)
     {
-        for (double part = 0; part < 1; part += 0.05)
-        {
-            var c = Mix(accent, dark ? Colors.White : Colors.Black, part);
-            if (Contrast(c, page) >= 3.2) return c;
-        }
-        return dark ? Colors.White : Colors.Black;
+        double t = top.A / 255.0, b = below.A / 255.0 * (1 - t), all = t + b;
+        if (all <= 0) return Colors.Transparent;
+        return Color.FromArgb((byte)Math.Round(all * 255), (byte)Math.Round((top.R * t + below.R * b) / all), (byte)Math.Round((top.G * t + below.G * b) / all), (byte)Math.Round((top.B * t + below.B * b) / all));
     }
 
-    const double Breath = 0.03;
+    static Color Thin(Color c, double part) { return Color.FromArgb((byte)Math.Round(255 * part), c.R, c.G, c.B); }
 
-    public static void Put(ResourceDictionary to) { Put(to, IsDark, Accent); }
+    public static readonly Color Pearl = C(0xF8F6F2), InkBlue = C(0x141A24), Night = C(0x0B1019), Bar = C(0x070B12), Slate = C(0x161B24);
 
-    public static void Put(ResourceDictionary to, bool dark, Color accent)
+    public static void Put(ResourceDictionary to) { Put(to, IsDark, OfHub); }
+
+    // Ink and pearl, and one light: that of the pill that is open. What stands on glass is see-through itself.
+    public static void Put(ResourceDictionary to, bool dark, Color lamp)
     {
-        // every grey has a little of the accent in it, so that the window belongs to this desktop
-        Color own = accent, page = Mix(dark ? C(0x272A2F) : C(0xF8F9FA), own, Breath), panel = dark ? Mix(C(0x31353B), own, Breath) : Colors.White;
-        accent = Visible(accent, dark ? panel : page, dark);
-        var black = C(0x101114);
-        Set(to, "Page", page);
-        Set(to, "Slot", dark ? Color.FromArgb(0x5C, 0, 0, 0) : C(0x24262B)); // under a pill: always dark, its text is white
-        Set(to, "SlotInk", C(0xC9CCD2)); // words in there
-        Set(to, "Panel", panel); // under notices and questions
-        Set(to, "PanelEdge", dark ? panel : Mix(C(0xE2E4E9), own, Breath));
-        Set(to, "Raised", Mix(dark ? C(0x3A3E45) : C(0xE6E8ED), own, Breath)); // buttons and fields
-        Set(to, "Tile", dark ? Mix(C(0x585D66), own, Breath) : Colors.White); // the chosen one of several
-        Set(to, "Selected", Mix(dark ? C(0x4A4F57) : C(0xDADDE3), own, Breath));
-        Set(to, "Hover", dark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(16, 0, 0, 0));
-        Set(to, "Pressed", dark ? Color.FromArgb(50, 0, 0, 0) : Color.FromArgb(36, 0, 0, 0));
-        Set(to, "Rule", Mix(dark ? C(0x3D4148) : C(0xE2E4E9), own, Breath));
-        Set(to, "Edge", dark ? C(0x8C9099) : C(0x7F838B));
-        Set(to, "Ink", dark ? C(0xF2F3F5) : C(0x17181B));
-        Set(to, "Muted", dark ? C(0xB6BAC2) : C(0x565A63));
-        Set(to, "Warn", dark ? C(0xFFB52E) : C(0x8F5400));
-        Set(to, "Accent", accent);
-        Set(to, "OnAccent", Contrast(accent, black) >= Contrast(accent, Colors.White) ? black : Colors.White);
+        Color ink = dark ? Pearl : Slate, white = Colors.White;
+        Set(to, "Page", dark ? C(0x141B27) : C(0xEEF1F5)); // where there is no glass
+        Set(to, "Panel", dark ? C(0x1C2532) : C(0xFAFBFC)); // lies over the page: questions, lists that open, hints
+        Set(to, "PanelEdge", dark ? Thin(white, 0.2) : Thin(Slate, 0.14));
+        // A layer of ink under the glass, or small words could not be read where the light is brightest.
+        var under = dark ? Thin(Night, 0.56) : Thin(C(0xF3F5F8), 0.3);
+        Set(to, "Glass", Over(Thin(white, dark ? 0.10 : 0.55), under), Over(Thin(white, dark ? 0.04 : 0.36), under));
+        // the band of the guide: the light falls in from the left
+        var lit = new LinearGradientBrush(new GradientStopCollection { new GradientStop(dark ? Over(Thin(lamp, 0.17), Thin(Night, 0.76)) : Mix(white, lamp, 0.4), 0), new GradientStop(dark ? Over(Thin(white, 0.06), Thin(Night, 0.65)) : Thin(white, 0.69), 0.55) }, new Point(0, 0), new Point(1, 0.3));
+        lit.Freeze();
+        to["Band"] = lit;
+        Set(to, "GlassEdge", Thin(white, dark ? 0.40 : 1), Thin(white, dark ? 0.08 : 0.5), Thin(white, dark ? 0.08 : 0.5), Thin(lamp, 0.55));
+        Set(to, "BarGlass", Over(Thin(white, 0.05), Thin(Bar, dark ? 0.68 : 0.94)), Over(Thin(white, 0.03), Thin(Bar, dark ? 0.6 : 0.92)));
+        Set(to, "Slot", dark ? Thin(Bar, 0.6) : C(0x161C27)); // under a pill: always dark, its text is white
+        var glow = new RadialGradientBrush(Thin(lamp, 0.55), Thin(lamp, 0)) { Center = new Point(0.5, 1.2), GradientOrigin = new Point(0.5, 1.2), RadiusX = 0.75, RadiusY = 0.95 };
+        glow.Freeze();
+        to["StageGlow"] = glow;
+        Set(to, "SlotInk", C(0xC6CCD6)); // words in there
+        Set(to, "Raised", dark ? Thin(white, 0.11) : Thin(white, 0.62)); // buttons, and the chosen line of a list
+        Set(to, "RaisedEdge", dark ? Thin(white, 0.08) : Thin(Slate, 0.12));
+        Set(to, "Well", dark ? Thin(Bar, 0.35) : Thin(Slate, 0.07)); // what is typed or chosen in
+        Set(to, "Hover", Thin(ink, dark ? 0.09 : 0.07));
+        Set(to, "Pressed", dark ? Thin(Colors.Black, 0.2) : Thin(Colors.Black, 0.14));
+        Set(to, "Rule", Thin(ink, dark ? 0.12 : 0.11));
+        Set(to, "Edge", Thin(ink, 0.62));
+        Set(to, "Ink", ink);
+        Set(to, "Muted", dark ? C(0xC6CCD6) : C(0x48505D));
+        Set(to, "Warn", dark ? C(0xFFC069) : C(0x7A4700));
+        Set(to, "WarnBack", Thin(C(0xFFC069), dark ? 0.14 : 0.3));
+        Set(to, "Press", dark ? Pearl : Slate);
+        Set(to, "OnPress", dark ? InkBlue : white);
+        Set(to, "Accent", lamp);
+        Set(to, "OnAccent", C(0x10151D));
+        Set(to, "AccentInk", dark ? lamp : Mix(lamp, Slate, 0.56)); // signs and lines in the colour of the light
+        Set(to, "AccentBack", Thin(lamp, dark ? 0.15 : 0.3));
+        Set(to, "AccentEdge", dark ? Thin(lamp, 0.6) : Mix(lamp, Slate, 0.4));
+        Set(to, "Chosen", Thin(lamp, 0.2));
+        Set(to, "OnEdge", dark ? lamp : Thin(Slate, 0.62)); // around a switch that is on
     }
 
     static Color C(int rgb) { return Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb); }
+
+    // several go from the upper left to the lower right
+    static void Set(ResourceDictionary to, string name, params Color[] colours)
+    {
+        Brush brush;
+        if (colours.Length == 1) brush = new SolidColorBrush(colours[0]);
+        else
+        {
+            var stops = new GradientStopCollection();
+            for (int i = 0; i < colours.Length; i++) stops.Add(new GradientStop(colours[i], i / (colours.Length - 1.0)));
+            brush = new LinearGradientBrush(stops, new Point(0, 0), new Point(1, 1));
+        }
+        brush.Freeze();
+        to[name] = brush;
+    }
 
     static void Set(ResourceDictionary to, string name, Color c)
     {
@@ -97,48 +141,11 @@ static class Look
         return picture == null ? null : Fill(picture);
     }
 
-    // The same, soft as behind glass, or the plain colour of the desktop. It is read as a very small picture, so it takes
-    // almost no memory.
-    public static Brush Desk()
-    {
-        var picture = ReadWallpaper(160);
-        return picture == null ? (Brush)SystemColors.DesktopBrush : Fill(Soften(picture, 5));
-    }
-
     static Brush Fill(BitmapSource picture)
     {
         var brush = new ImageBrush(picture) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Bottom };
         brush.Freeze();
         return brush;
-    }
-
-    // each point becomes the middle of those around it, twice in each direction
-    static BitmapSource Soften(BitmapSource picture, int reach)
-    {
-        var plain = new FormatConvertedBitmap(picture, PixelFormats.Bgr32, null, 0);
-        int w = plain.PixelWidth, h = plain.PixelHeight;
-        byte[] from = new byte[w * h * 4], to = new byte[w * h * 4];
-        plain.CopyPixels(from, w * 4, 0);
-        for (int pass = 0; pass < 4; pass++)
-        {
-            bool across = pass % 2 == 0;
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    for (int part = 0; part < 3; part++)
-                    {
-                        int sum = 0;
-                        for (int d = -reach; d <= reach; d++)
-                        {
-                            int sx = across ? Math.Max(0, Math.Min(w - 1, x + d)) : x, sy = across ? y : Math.Max(0, Math.Min(h - 1, y + d));
-                            sum += from[(sy * w + sx) * 4 + part];
-                        }
-                        to[(y * w + x) * 4 + part] = (byte)(sum / (2 * reach + 1));
-                    }
-            var other = from; from = to; to = other;
-        }
-        var soft = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, from, w * 4);
-        soft.Freeze();
-        return soft;
     }
 
     static BitmapSource ReadWallpaper(int width)
@@ -168,5 +175,6 @@ static class Look
     }
 
     // Windows can be told to show no animations
-    public static bool Moves { get { return SystemParameters.ClientAreaAnimation; } }
+    public static bool Moves { get { return AskedMoves ?? SystemParameters.ClientAreaAnimation; } }
+    internal static bool? AskedMoves;
 }

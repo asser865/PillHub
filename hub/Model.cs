@@ -107,6 +107,7 @@ class Setting
 class Part
 {
     public string Id, Name, Description, Preview, Icon;
+    public string Light; // "#8CCBFF": the colour behind the glass while its page is open
     public string Flag; // a file in the widget's folder that hides this one
     public string Window; // the title of its window on the taskbar, when the program shows several
     public List<Option> Uses = new List<Option>(); // how it works: "Click" and what that does
@@ -121,9 +122,11 @@ class Manifest
     public string Id, Name, Description, Exe, Args, QuitArgs, QuitWindow, Icon, OpenLabel, OpenArgs, Hint, Process;
     public Version Version, MinHub;
     public int MinWindows;
+    public bool Paid; // part of a plan; Access.cs decides
     public List<Part> Parts = new List<Part>();
     public List<Setting> Settings = new List<Setting>();
     public Dictionary<string, string> Groups = new Dictionary<string, string>(); // a group of settings, and what it is for
+    public Dictionary<string, string> Signs = new Dictionary<string, string>(); // and its sign, of Segoe MDL2 Assets
     public List<string> Data = new List<string>();  // the user's files next to the program
     public List<string> Files = new List<string>(); // what the package brought
 
@@ -209,6 +212,7 @@ class Manifest
                 Description = Js.Text(p, "description", m.Description),
                 Preview = Inside(Js.Text(p, "preview"), "preview"),
                 Icon = Inside(Js.Text(p, "icon"), "icon"),
+                Light = Js.Text(p, "light", Js.Text(d, "light")),
                 Flag = Inside(Js.Text(p, "hiddenBy"), "hiddenBy"),
                 Window = Js.Text(p, "window"),
                 Uses = ReadUses(p)
@@ -216,13 +220,20 @@ class Manifest
         int each = 0;
         foreach (var p in Js.Children(d, "pills")) ReadSetup(m.Parts[each++], p);
         if (m.Parts.Count == 0)
-            m.Parts.Add(new Part { Id = "", Name = m.Name, Description = m.Description, Preview = Inside(Js.Text(d, "preview"), "preview"), Uses = ReadUses(d) });
+            m.Parts.Add(new Part { Id = "", Name = m.Name, Description = m.Description, Preview = Inside(Js.Text(d, "preview"), "preview"), Light = Js.Text(d, "light"), Uses = ReadUses(d) });
         if (each == 0) ReadSetup(m.Parts[0], d);
         if (m.Parts.Count > 1)
             foreach (var p in m.Parts)
                 if (p.Flag == null) throw new HubException("widget.json: each of several pills needs \"hiddenBy\".");
 
-        foreach (var g in Js.Children(d, "groups")) m.Groups[Js.Text(g, "name", "")] = Js.Text(g, "about", "");
+        m.Paid = Js.Flag(d, "paid", false);
+        foreach (var g in Js.Children(d, "groups"))
+        {
+            string name = Js.Text(g, "name", "");
+            int sign;
+            m.Groups[name] = Js.Text(g, "about", "");
+            if (int.TryParse(Js.Text(g, "icon", ""), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out sign) && sign >= 0xE000 && sign <= 0xF8FF) m.Signs[name] = "" + (char)sign;
+        }
         foreach (var s in Js.Children(d, "settings"))
         {
             var setting = new Setting
@@ -403,6 +414,13 @@ static class SettingsFile
     // Never leaves half a file behind, not even when the power goes: it is on the disk before it takes the old one's place.
     public static void Replace(string path, IEnumerable<string> lines, string keepOldAs)
     {
+        if (keepOldAs != null && File.Exists(path))
+        {
+            // First the old one is kept, then the new one takes its place, each in one step. So there is a whole file at every moment.
+            string copy = keepOldAs + ".new";
+            File.WriteAllBytes(copy, File.ReadAllBytes(path));
+            SafeFile.Swap(copy, keepOldAs);
+        }
         string temp = path + ".new";
         using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
         {
@@ -411,19 +429,7 @@ static class SettingsFile
             text.Flush();
             file.Flush(true);
         }
-        if (keepOldAs == null) { SafeFile.Swap(temp, path); return; }
-        for (int tries = 1; ; tries++)
-            try
-            {
-                if (File.Exists(path)) File.Replace(temp, path, keepOldAs); else File.Move(temp, path);
-                return;
-            }
-            catch (Exception e)
-            {
-                // a pill that runs may be reading or writing it; that takes a moment
-                if (tries == 8 || !(e is IOException || e is UnauthorizedAccessException)) { File.Delete(temp); throw; }
-                System.Threading.Thread.Sleep(10 * tries);
-            }
+        SafeFile.Swap(temp, path);
     }
 }
 
@@ -433,11 +439,20 @@ class Config
     readonly string file, before;
     readonly object gate = new object();
     volatile HashSet<string> enabled = new HashSet<string>(); // replaced as a whole, because the window reads it meanwhile
-    public volatile string[] Look = new string[0]; // the pills that "Appearance" changes, by program and part; none: all
     public bool AutoUpdate;
-    public bool Toured; // the short tour was seen
+    public bool Looks = true; // for updates, by itself
+    public bool Previews; // new versions early, before everybody gets them
+    public string Installation = Guid.NewGuid().ToString("N"); // decides when a new version comes that is given out step by step. It never leaves this PC
+    public bool Toured; // the guide was seen, or skipped
+    public Dictionary<string, object> Guide; // how the pills were before the guide, while it is open: see Before
     public int Width, Height; // of the window, as the user left it
     public string Told = ""; // the updates a notice was already shown for
+    public string Mended; // what the user should know: the settings were damaged, and what was done about it
+    const int Format = 1; // of hub.json; goes up when an older Pill Hub could not understand it any more
+    // Each step brings the values from one format to the next. A file without a number is format 0; it needs no change.
+    internal static Action<Dictionary<string, object>>[] Steps = { delegate { } };
+    Dictionary<string, object> others = new Dictionary<string, object>(); // what a newer Pill Hub has written, and this one does not know
+    int format = Format;
     public string Failed = ""; // the versions that did not run here, so that they are not tried again by themselves
 
     public Config(string file) { this.file = file; before = file + ".before"; }
@@ -458,7 +473,7 @@ class Config
 
     public void Load()
     {
-        if (!File.Exists(file)) return;
+        if (!File.Exists(file) && !File.Exists(before)) return; // the first start
         string text = TextOf(file);
         if (Take(text))
         {
@@ -468,9 +483,32 @@ class Config
             catch (UnauthorizedAccessException e) { Log.Write(e.Message); }
             return;
         }
-        if (!Take(TextOf(before))) return;
-        Log.Write("hub.json could not be read, so it is again as it was before the last change.");
-        if (text != null) Save(); // a damaged one is mended; one that is only in use is let be
+        bool there = File.Exists(file);
+        if (there && text == null) { Take(TextOf(before)); return; } // it is only in use, and let be
+        if (there)
+            try { File.Copy(file, file + ".damaged", true); }
+            catch (IOException e) { Log.Write(e); }
+            catch (UnauthorizedAccessException e) { Log.Write(e); }
+        bool back = Take(TextOf(before));
+        Mended = back ? "The settings of Pill Hub were damaged. They are again as they were before the last change."
+            : "The settings of Pill Hub were damaged and could not be saved. Switch your pills on again; their own settings are still there.";
+        Log.Write(Journal.Error, "settings", Mended + (there ? " The damaged file is kept as hub.json.damaged." : " hub.json was missing."));
+        if (!back) return; // nothing is written over them before the user changes something
+        try { SettingsFile.Replace(file, new[] { Text() }); } // the good copy stays as it is
+        catch (IOException e) { Log.Write(e); }
+        catch (UnauthorizedAccessException e) { Log.Write(e); }
+    }
+
+    static readonly string[] Known = { "format", "enabled", "autoUpdate", "toured", "look", "told", "failed", "width", "height", "previews", "installation", "checks", "guide" };
+
+    // Brings values of an older format up to date. Null when a step fails: then the file stays as it is, and is read as it was written.
+    static Dictionary<string, object> Upgraded(string text)
+    {
+        var d = Js.Parse(text);
+        for (int at = Js.Number(d, "format", 0); at < Format; at++)
+            try { Steps[at](d); }
+            catch (Exception e) { Log.Write(Journal.Error, "settings", "hub.json could not be brought from format " + at + " to the next. " + e); return null; }
+        return d;
     }
 
     // null when it cannot be read: a scanner or a backup may be at it, so it is tried for two seconds
@@ -489,10 +527,19 @@ class Config
         try
         {
             var d = Js.Parse(text);
+            if (!d.ContainsKey("enabled")) throw new HubException("It does not say which pills are on.");
+            format = Js.Number(d, "format", 0);
+            var fresh = Upgraded(text);
+            if (fresh != null) { d = fresh; format = Math.Max(format, Format); }
+            others = new Dictionary<string, object>();
+            foreach (var one in d) if (Array.IndexOf(Known, one.Key) < 0) others[one.Key] = one.Value;
             enabled = new HashSet<string>(Js.Texts(d, "enabled"));
-            Look = Js.Texts(d, "look").ToArray();
             AutoUpdate = Js.Flag(d, "autoUpdate", false);
+            Previews = Js.Flag(d, "previews", false);
+            Looks = Js.Flag(d, "checks", true);
+            Installation = Js.Text(d, "installation") ?? Installation;
             Toured = Js.Flag(d, "toured", false);
+            Guide = Js.Child(d, "guide");
             Told = Js.Text(d, "told", "");
             Failed = Js.Text(d, "failed", "");
             Width = Js.Number(d, "width", 0);
@@ -505,39 +552,45 @@ class Config
     public void Save()
     {
         lock (gate)
-        {
-            var d = new Dictionary<string, object>();
-            d["enabled"] = new List<string>(enabled);
-            d["autoUpdate"] = AutoUpdate;
-            if (Toured) d["toured"] = true;
-            if (Look.Length > 0) d["look"] = Look;
-            d["told"] = Told;
-            if (Failed.Length > 0) d["failed"] = Failed;
-            if (Width > 0) { d["width"] = Width; d["height"] = Height; }
-            try { SettingsFile.Replace(file, new[] { Js.Write(d) }, before); }
+            try { SettingsFile.Replace(file, new[] { Text() }, before); }
             catch (IOException e) { Log.Write(e); }
             catch (UnauthorizedAccessException e) { Log.Write(e); }
-        }
+    }
+
+    string Text()
+    {
+        var d = new Dictionary<string, object>(others);
+        if (format > 0) d["format"] = format;
+        d["enabled"] = new List<string>(enabled);
+        d["autoUpdate"] = AutoUpdate;
+        d["installation"] = Installation;
+        if (Previews) d["previews"] = true;
+        if (!Looks) d["checks"] = false;
+        if (Toured) d["toured"] = true;
+        if (Guide != null) d["guide"] = Guide;
+        d["told"] = Told;
+        if (Failed.Length > 0) d["failed"] = Failed;
+        if (Width > 0) { d["width"] = Width; d["height"] = Height; }
+        return Js.Write(d);
     }
 }
 
 static class Log
 {
     public static string File;
-    static readonly object gate = new object();
+    static readonly string Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
 
-    public static void Write(Exception e) { Write(e.ToString()); }
+    public static void Write(Exception e) { Write(Journal.Error, "hub", e.ToString()); }
+    public static void Write(string text) { Write(Journal.Note, "hub", text); }
 
-    public static void Write(string text)
+    // what ends the hub itself is written down before it goes
+    public static void WatchApp()
     {
-        if (File == null) return;
-        lock (gate)
-            try
-            {
-                if (System.IO.File.Exists(File) && new FileInfo(File).Length > 200000) System.IO.File.Delete(File);
-                System.IO.File.AppendAllText(File, DateTime.Now.ToString("s") + "  " + text + Environment.NewLine);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+        AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) { Write(Journal.AppCrash, "hub", "" + e.ExceptionObject); };
+    }
+
+    public static void Write(string kind, string part, string text)
+    {
+        if (File != null) Journal.Write(File, Version, part, kind, text);
     }
 }

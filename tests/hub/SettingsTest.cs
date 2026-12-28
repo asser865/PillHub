@@ -212,13 +212,7 @@ static class SettingsTest
             True(content.Contains("taskbar=29") && content.Contains("contrast=15") && content.Contains("outline=30") && content.Contains("back=dark") && content.Contains("size=3") && content.Contains("letters=2") && content.Contains("colour=15329771"), "both saves survive on " + p.Id);
             Alone(path);
         }
-        hub.Config.Look = new[] { "netspeed/speed", "netspeed/prayer", "pulse", "removed" };
-        hub.Config.Save();
         hub.End(false);
-        var again = new Hub(root, Path.Combine(root, "PillHub.exe"));
-        typeof(Hub).GetMethod("ReadWidgets", All).Invoke(again, null);
-        True(string.Join(",",again.Config.Look) == "netspeed/speed,netspeed/prayer,pulse", "the list survives a restart and drops missing pills");
-        again.End(false);
     }
 
     static int Main(string[] a)

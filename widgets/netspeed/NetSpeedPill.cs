@@ -85,12 +85,7 @@ static class Store
 
     public static void Log(Exception e)
     {
-        try
-        {
-            string file = Path.Combine(Folder, "error.txt");
-            if (!File.Exists(file) || new FileInfo(file).Length < 100000) File.AppendAllText(file, DateTime.Now.ToString("s") + " " + e + Environment.NewLine);
-        }
-        catch (IOException) { }
+        Journal.Write(Path.Combine(Folder, "error.txt"), typeof(Store).Assembly.GetName().Version.ToString(3), "netspeed", Journal.Error, e.ToString());
     }
 
     // amounts of data, in bytes

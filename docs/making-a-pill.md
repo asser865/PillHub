@@ -38,16 +38,17 @@ Run the second command again after each change. It closes the copy from before.
 | `exe`, `icon`, `preview` | The program, a 96 by 96 icon, and a picture of the pill. The kit draws the picture itself |
 | `description` | Leads the page: what the pill shows and what that is good for, in one or two sentences, for somebody who sees it for the first time |
 | `uses` | "How it works" on the page: each a `what`, such as `Click` or `Ring`, and what it `does`. Not what the right-click menu has |
-| `groups` | A line under the name of a group of settings: its `name`, and what it is `about` |
+| `light` | The colour behind the glass while the pill is open in the window, such as `"#8CCBFF"`. Without one the hub picks it. In `pills`, each can have its own |
+| `groups` | The pages of your settings: each has a `name`, a line that says what it is `about`, and an `icon`, the number of a sign in Segoe MDL2 Assets such as `"E9D2"`. Settings in the group `Taskbar` stand on the page of that name |
 | `settings` | See below |
-| `setup` | For a pill that cannot show anything right without an answer: `title`, `text` in simple words, and `keys`, the settings to ask for. It is asked once, when the pill is switched on. With several pills, it stands inside the one in `pills` |
+| `setup` | For a pill that cannot show anything right without an answer: `title`, `text` in simple words, and `keys`, the settings to ask for. It is asked once, when the pill is switched on. The guide for new users asks it too. Without `keys` nothing is asked: the pill asks in a window of its own, and the guide shows this text when no pill comes to the taskbar. With several pills, it stands inside the one in `pills` |
 | `data` | Files that belong to the user. Updates never touch them |
 | `open` | `label` and `args` for a button that opens the pill's own window |
 | `pills` | Only when one program shows several pills, such as `netspeed`. Each has its own `description` and `uses` |
 
 ### Appearance on the taskbar
 
-Keep the Appearance entries at the end of the template settings, in order. The hub does not show them on your pill's page: they are on its page **Appearance**, together with those of the other pills. Each pill still reads its own file. Leave `ReadsAgain` on to apply changes while the pill runs.
+Keep the Appearance entries at the end of the template settings, in order. The hub shows them on your pill's page **Look**, and for all pills together under **Settings**, **Look**. Each pill still reads its own file. Leave `ReadsAgain` on to apply changes while the pill runs.
 
 - `back` defaults to `clear`. Other values are `auto`, `dark` and `light`.
 - `contrast` and `outline` range from 0 to 100. Both default to 0, and are for letters only.

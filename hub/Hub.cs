@@ -116,12 +116,6 @@ partial class Hub
         }
         found.Sort(delegate(Widget a, Widget b) { return string.Compare(a.M.Name, b.M.Name, StringComparison.CurrentCultureIgnoreCase); });
         Widgets = found;
-        var kept = Looks().FindAll(p => Array.IndexOf(Config.Look, p.Id) >= 0).ConvertAll(p => p.Id);
-        if (kept.Count != Config.Look.Length)
-        {
-            Config.Look = kept.ToArray();
-            Config.Save();
-        }
     }
 
     public void Begin()
@@ -139,13 +133,14 @@ partial class Hub
                 if (Config.IsOn(w.M.Id)) Guard(w, "Starting", delegate(Widget x) { StartNow(x); });
                 else Guard(w, null, delegate(Widget x) { x.Standalone = FindStandalone(x); });
             }
+            AfterGuide();
         });
         if (unfinished.Count > 0) foreach (var id in Unfinished.Split(',')) Resume(id);
         watch = new Timer(delegate
         {
             if (Interlocked.Exchange(ref watching, 1) == 0) Do(delegate { try { WatchAll(); } finally { watching = 0; } });
         }, null, 2000, 2000);
-        daily = new Timer(delegate { Load(delegate { Check(false); }); }, null, 8000, 6 * 3600 * 1000);
+        daily = new Timer(delegate { if (Config.Looks) Load(delegate { Check(false); }); }, null, 8000, 6 * 3600 * 1000);
     }
 
     // Ends the hub. The pills stay when another copy of the hub is about to take over. A download is not waited for.
@@ -212,37 +207,36 @@ partial class Hub
 
     public bool IsOn(Widget w, Part p) { return Config.IsOn(w.M.Id) && !w.Hidden(p); }
 
-    public void Switch(Widget w, Part part, bool on)
+    public void Switch(Widget w, Part part, bool on) { Do(delegate { SwitchNow(w, part, on); }); }
+
+    void SwitchNow(Widget w, Part part, bool on)
     {
-        Do(delegate
+        Guard(w, on ? "Starting" : "Closing", delegate
         {
-            Guard(w, on ? "Starting" : "Closing", delegate
+            bool any = false; // is another pill of the same program on?
+            foreach (var p in w.M.Parts) if (p != part && IsOn(w, p)) any = true;
+            bool wasOn = Config.IsOn(w.M.Id);
+            if (on)
             {
-                bool any = false; // is another pill of the same program on?
-                foreach (var p in w.M.Parts) if (p != part && IsOn(w, p)) any = true;
-                bool wasOn = Config.IsOn(w.M.Id);
-                if (on)
+                w.Faults.Clear();
+                if (w.M.Parts.Count > 1) StopNow(w); // it reads at its start which of them to show
+                foreach (var p in w.M.Parts)
+                    if (p.Flag != null && (p == part || !wasOn)) w.Hide(p, p != part);
+                Config.Turn(w.M.Id, true);
+                StartNow(w);
+            }
+            else
+            {
+                StopNow(w);
+                w.Problem = null;
+                if (any)
                 {
-                    w.Faults.Clear();
-                    if (w.M.Parts.Count > 1) StopNow(w); // it reads at its start which of them to show
-                    foreach (var p in w.M.Parts)
-                        if (p.Flag != null && (p == part || !wasOn)) w.Hide(p, p != part);
-                    Config.Turn(w.M.Id, true);
+                    w.Hide(part, true);
                     StartNow(w);
+                    return;
                 }
-                else
-                {
-                    StopNow(w);
-                    w.Problem = null;
-                    if (any)
-                    {
-                        w.Hide(part, true);
-                        StartNow(w);
-                        return;
-                    }
-                    Config.Turn(w.M.Id, false);
-                }
-            });
+                Config.Turn(w.M.Id, false);
+            }
         });
     }
 
@@ -283,21 +277,19 @@ partial class Hub
     // ---- settings ----
 
     // The pills read their settings when they start and write them when they close, so a change goes in between.
-    public void Apply(Widget w, Dictionary<Setting, string> values)
+    public void Apply(Widget w, Dictionary<Setting, string> values) { Do(delegate { if (Widgets.Contains(w)) ApplyNow(w, values); }); }
+
+    void ApplyNow(Widget w, Dictionary<Setting, string> values)
     {
-        Do(delegate
+        Guard(w, "Saving", delegate
         {
-            if (!Widgets.Contains(w)) return;
-            Guard(w, "Saving", delegate
-            {
-                Adopt(w);
-                bool running = w.Proc != null;
-                bool listens = running && Listens(w); // or it is closed first, so that it cannot write over the new values
-                if (running && !listens) StopNow(w);
-                try { SettingsFile.WriteAll(w.Folder, values); }
-                finally { if (running && !listens) StartNow(w); }
-                if (listens) TellSettings(w);
-            });
+            Adopt(w);
+            bool running = w.Proc != null;
+            bool listens = running && Listens(w); // or it is closed first, so that it cannot write over the new values
+            if (running && !listens) StopNow(w);
+            try { SettingsFile.WriteAll(w.Folder, values); }
+            finally { if (running && !listens) StartNow(w); }
+            if (listens) TellSettings(w);
         });
     }
 

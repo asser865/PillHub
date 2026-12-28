@@ -10,7 +10,7 @@ using System.Drawing.Imaging;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-static class StackTest
+static partial class StackTest
 {
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string kind, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
@@ -40,7 +40,10 @@ static class StackTest
         {
             Name = name;
             Width = width;
-            Window = CreateWindowEx(0, "Static", name, 0x50000000, 0, 0, width, High, tray, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            // on Windows 11 the pills lie on top of the bar: tool windows above the screen, never activated
+            Window = BarMap.Windows11 ? CreateWindowEx(0x80 | 0x08000000, "Static", name, 0x80000000, 0, Top, width, High, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero)
+                : CreateWindowEx(0, "Static", name, 0x50000000, 0, 0, width, High, tray, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            if (BarMap.Windows11) ShowWindow(Window, 8);
             Place.Look = Find;
             Place.Changed = delegate { Saved++; };
             Place.Open = delegate { return Panel; };
@@ -82,7 +85,7 @@ static class StackTest
     {
         return typeof(BarPlace).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(place, with);
     }
-    static T Get<T>(BarPlace place, string name) where T : class
+    static T Get<T>(BarPlace place, string name)
     {
         return (T)typeof(BarPlace).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(place);
     }
@@ -141,7 +144,14 @@ static class StackTest
     {
         SetThreadDpiAwarenessContext(new IntPtr(-4));
         Paint.Rescale(Scale);
+#if MANY11 || ABOVE
+        BarMap.Build = 22631;
+#elif MANY
+        BarMap.Build = 19045;
+#endif
+#if !MANY && !ABOVE
         if (BarMap.Windows11) { Console.WriteLine("Stacks: not run here, on Windows 11 the pills lie on top of the bar"); return 0; }
+#endif
         Set(net, "up", "\u2191 " + Store.Speed(2.41e6 / 8)); Set(net, "down", "\u2193 " + Store.Speed(38.6e6 / 8)); Set(net, "total", "4.20 GB"); Set(net, "today", 4200L); Set(net, "todayUp", 700L); Set(net, "label", "Wi-Fi today");
         Set(prayer, "name", "Asr"); Set(prayer, "time", "2:47 PM"); Set(prayer, "left", "9m"); Set(prayer, "coming", 3); Set(prayer, "done", 0.93f); Set(prayer, "soon", true);
         BarPart.Drawn = delegate(BarPart part, Bitmap picture, Point at) { drawn[part] = new KeyValuePair<Point, Bitmap>(at, (Bitmap)picture.Clone()); };
@@ -152,6 +162,51 @@ static class StackTest
         tray = CreateWindowEx(0x80 | 0x08000000, "Static", "a taskbar of the test", 0x80000000, 0, Top, 1800, High, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         ShowWindow(tray, 8);
         BarMap.Pretend = tray;
+#if MANY || HAND
+#if ABOVE
+        AboveTheBar();
+#elif MANY
+        Many();
+#else
+        TakingOut(args.Length > 0 ? args[0] : null);
+#endif
+        DestroyWindow(tray);
+        Console.WriteLine(Kind + ": " + (bad == 0 ? done + " checks passed" : bad + " FAILED of " + done));
+        return bad == 0 ? 0 : 1;
+    }
+
+#if ABOVE
+    // Net speed and Prayer times as they are on Windows 11
+    static void AboveTheBar()
+    {
+        Above.Prepare();
+        Above.Films(True);
+        BarPlace.Pointer = delegate { return new BarApi.Spot(); };
+        real.Add(new RealPill(net, "NetSpeedPill"));
+        real.Add(new RealPill(prayer, "NetSpeedPill prayers"));
+        foreach (var r in real) typeof(DockPill).GetMethod("ChooseHost", Any).Invoke(r.Pill, null);
+        for (int stacked = 0; stacked < 2; stacked++)
+        {
+            if (stacked == 1)
+                foreach (var r in real) { r.Place.Stack = 4711; r.Place.TaskbarHome = 30000; r.Place.Turn = r == real[0] ? 9 : 5; }
+            Settled();
+            True(real[0].Place.Sharing == 1 + stacked, "alone, then in a stack: " + real[0].Place.Sharing);
+            for (int i = 0; i < 2; i++)
+            {
+                var it = real[i];
+                if (stacked == 1 && i == 1) { real[0].Place.Flip(1); Settled(); True(it.Seen && !real[0].Seen, "turned to the other one"); }
+                Above.Run(i == 0 ? "Net speed" : "Prayer times", True, tray, it.Place, delegate { return it.Window; }, Settled, Pump);
+            }
+        }
+        foreach (var r in real) r.Place.Leave();
+        True(real.TrueForAll(delegate(RealPill r) { return BarApi.OwnerOf(r.Window) == IntPtr.Zero; }), "one that has left is owned by nobody");
+    }
+#endif
+
+    // the checks of the shared places themselves, which are a program of their own
+    static int Shared(string[] args)
+    {
+#endif
 
         pills.Add(new Pill("Net speed", 190, Real(net)));
         pills.Add(new Pill("Prayer times", 200, Real(prayer)));
@@ -229,12 +284,13 @@ static class StackTest
         if (Front() != front) { front = Front(); back = Other(); }
 
         // ---- the card ----
-        Call(front.Place, "OpenCard"); Pump(100); // the pointer of the test is elsewhere, so it soon goes again
+        Call(front.Place, "OpenCard"); // the pointer of the test is elsewhere, so it soon goes again: on a busy PC before a fixed wait is over
+        for (int i = 0; i < 20 && !(Shows(front.Place, "face") && Shows(back.Place, "face")); i++) Pump(10);
         True(Shows(front.Place, "card") && Shows(front.Place, "face") && Shows(back.Place, "face"), "the card shows all of the place");
         if (args.Length > 0)
             foreach (bool bright in new[] { false, true })
             {
-                Call(front.Place, "CloseFaces");
+                Call(front.Place, "CloseFaces", false);
                 light = bright;
                 front.Find(); // the dots in the colour of this bar
                 Call(front.Place, "OpenCard"); Pump(100);
@@ -245,10 +301,16 @@ static class StackTest
         True(!Shows(front.Place, "card") && !Shows(back.Place, "face"), "it goes when the pointer is not on it");
         Call(front.Place, "OpenCard"); Pump(100);
         var face = Get<BarPart>(back.Place, "face");
+        var on = (Rectangle)typeof(BarPlace).GetField("cardArea", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(front.Place);
+        var real_pointer = BarPlace.Pointer;
+        BarPlace.Pointer = delegate { return new BarApi.Spot { X = on.X + 12, Y = on.Y + 12 }; };
         if (face != null) face.Click();
-        Pump(400); All();
+        Pump(200); All();
         True(Front() == back, "a click on one in the card brings it forward");
-        True(!Shows(back.Place, "card") && !Shows(back.Place, "face") && !Shows(front.Place, "card") && !Shows(front.Place, "face"), "and the card goes");
+        True(Shows(front.Place, "card"), "and the card stays for the next press");
+        BarPlace.Pointer = real_pointer;
+        Pump(900);
+        True(!Shows(back.Place, "card") && !Shows(back.Place, "face") && !Shows(front.Place, "card") && !Shows(front.Place, "face"), "then the card goes, because the pointer is not on it");
 
         // ---- with room again ----
         Wide(1800); All();
@@ -314,7 +376,7 @@ static class StackTest
 
         // ---- held still, it comes out ----
         var pointer = BarPlace.Pointer;
-        var pointed = new BarApi.Spot { X = 500, Y = 10 };
+        var pointed = new BarApi.Spot { X = 500, Y = Top + 10 };
         int holdFor = BarPlace.HoldFor, lifts = 0;
         BarPlace.HoldFor = 200;
         BarPlace.Pointer = delegate { return pointed; };
@@ -325,7 +387,7 @@ static class StackTest
         down = true; held.Place.Grab(20); pointed.X += 200; Pump(500);
         True(lifts == 0 && held.Place.Stack != 0, "nor does a press when the pointer has gone elsewhere");
         held.Place.Grab(20); Pump(500);
-        True(lifts == 1 && held.Place.Held && held.Place.Stack == 0, "held still, it comes out and is in the hand");
+        True(lifts == 1 && held.Place.Held, "held still, it comes out and is in the hand");
         var lifted = Get<BarPart>(held.Place, "outline");
         if (args.Length > 0 && lifted != null && drawn.ContainsKey(lifted))
         {
@@ -343,13 +405,14 @@ static class StackTest
             }
         }
         onto.Find(); Pump(200);
-        True(!onto.Place.Behind && onto.Place.Stack == 0, "the one it leaves is seen at once");
+        True(!onto.Place.Behind && onto.Place.Sharing == 1, "the one it leaves is seen at once");
         int free = onto.Place.X - held.Width - 60;
         held.Place.Drag(20 + free - held.Place.X, 4); Pump(100);
         held.Place.Drag(20 + free - held.Place.X, 4); Pump(400);
         True(held.Place.X == free, "and follows the hand: " + held.Place.X + " for " + free);
         down = false; held.Place.Drop(); held.Find(); Pump(300); All(); All();
         True(Seen() == 3 && held.Place.Sharing == 1 && onto.Place.Sharing == 1, "let go, each has its own place: " + Seen());
+        True(held.Place.Stack == 0 && onto.Place.Stack == 0, "and neither says that it is in a stack");
         BarPlace.HoldFor = holdFor;
         BarPlace.Pointer = pointer;
         BarPlace.ButtonIsDown = button;
@@ -368,8 +431,8 @@ static class StackTest
 
         // ---- the lines of the right-click menu ----
         True(Lines(false, false, false) == "", "a pill alone has no lines about sharing: " + Lines(false, false, false));
-        True(Lines(true, false, true) == "Let news come forward+", "one that stacked by itself: " + Lines(true, false, true));
-        True(Lines(true, true, false) == "Let news come forward-, Take out of the stack", "one the user put there: " + Lines(true, true, false));
+        True(Lines(true, false, true) == "Let news come forward+, Move to taskbar", "one for which there is no room: " + Lines(true, false, true));
+        True(Lines(true, true, false) == "Let news come forward-, Move to taskbar", "one that can be taken out: " + Lines(true, true, false));
         Console.WriteLine(bad == 0 ? "Stacks: " + done + " checks passed" : "Stacks: " + bad + " FAILED of " + done);
         return bad == 0 ? 0 : 1;
     }

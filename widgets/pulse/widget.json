@@ -1,9 +1,10 @@
 {
   "id": "pulse",
   "name": "PulsePill",
-  "version": "1.8.2", "notes": "It can clean the temporary files by itself, once they reach the size you set, also from the pill's panel",
+  "version": "1.9.0", "notes": "Taking the pill out of a stack works every time, and a stack stays seen on Windows 11",
   "author": "asser865",
-  "description": "Shows how hard your processor, memory and graphics are working. When your PC feels slow, it helps you find out why.",
+  "description": "How hard your PC is working, and why it feels slow.",
+  "light": "#FF9E8F",
   "uses": [
     { "what": "Click", "does": "Shows which apps use the most, and helps you free memory and disk space." }
   ],
@@ -19,37 +20,36 @@
     "settings.ini"
   ],
   "groups": [
-    { "name": "Shown on the pill", "about": "Hide what you do not need." },
-    { "name": "Measuring", "about": "How often the numbers change." },
-    { "name": "Memory", "about": "Boost can start by itself, so you do not have to think of it." },
-    { "name": "Temporary files", "about": "What apps leave behind and no longer use." },
+    { "name": "On the pill", "icon": "E9D9", "about": "Hide what you do not need. If you hide all three, the pill shows them all." },
+    { "name": "Memory", "icon": "E945", "about": "Frees what resting apps hold." },
+    { "name": "Cleaning", "icon": "EA99", "about": "What apps leave behind and no longer use." },
     { "name": "Appearance", "about": "Automatic adds a background only when needed." }
   ],
   "settings": [
     {
       "key": "cpu",
-      "group": "Shown on the pill",
+      "group": "On the pill",
       "label": "Processor (CPU)",
       "type": "toggle",
       "default": "1"
     },
     {
       "key": "ram",
-      "group": "Shown on the pill",
+      "group": "On the pill",
       "label": "Memory (RAM)",
       "type": "toggle",
       "default": "1"
     },
     {
       "key": "gpu",
-      "group": "Shown on the pill",
+      "group": "On the pill",
       "label": "Graphics (GPU)",
       "type": "toggle",
       "default": "1"
     },
     {
       "key": "seconds",
-      "group": "Measuring",
+      "group": "On the pill",
       "label": "Measure every",
       "help": "Longer is lighter on the PC.",
       "type": "choice",
@@ -64,7 +64,7 @@
       "key": "autoBoost",
       "group": "Memory",
       "label": "Auto Boost",
-      "help": "Frees memory that resting apps hold, when it runs full.",
+      "help": "When memory runs full.",
       "type": "toggle",
       "default": "0"
     },
@@ -82,7 +82,7 @@
     },
     {
       "key": "tempLimit",
-      "group": "Temporary files",
+      "group": "Cleaning",
       "label": "Clean by itself at",
       "help": "Removes what is a day old and not in use, once that much is there. 0 is off.",
       "type": "number",

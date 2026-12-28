@@ -13,12 +13,12 @@ static class PillLines
         if (isElsewhere && !locked) menu.Add("\uE72C", "Back to its usual place", null, reset);
     }
 
-    // Only while it shares its place with others. "byHand": the user put it there, and can take it out again.
-    public static void Stack(BarMenu menu, bool shares, bool byHand, bool news, Action<bool> setNews, Action takeOut)
+    // Only while it shares its place with others. "room": there is a free place for it beside them.
+    public static void Stack(BarMenu menu, bool shares, bool room, bool news, Action<bool> setNews, Action takeOut)
     {
         if (!shares) return;
         menu.Add("\uEA8F", "Let news come forward", news ? "shows itself when it has something to say" : "only when you turn to it", news, delegate { setNews(!news); });
-        if (byHand) menu.Add("\uE8A7", "Take out of the stack", "or press, hold and drag it", takeOut);
+        menu.Add("\uE8A7", "Move to taskbar", room ? "or click it, then drag it out" : "no room on the taskbar now", takeOut);
     }
 
     // Only for a pill that runs alone. Else the hub starts it.

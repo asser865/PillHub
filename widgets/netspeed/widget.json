@@ -1,7 +1,7 @@
 {
   "id": "netspeed",
   "name": "NetSpeedPill",
-  "version": "1.7.2", "notes": "A data limit by day, week or month, a limit for each app, its own sound for the prayer, and less work for your PC",
+  "version": "1.8.0", "notes": "Taking a pill out of a stack works every time, and the pills stay on Windows 11 while Search is open",
   "author": "asser865",
   "description": "Internet speed, data use and prayer times on the taskbar.",
   "exe": "NetSpeedPill.exe",
@@ -11,7 +11,8 @@
     {
       "id": "speed",
       "name": "Net speed",
-      "description": "Shows how fast your internet is right now and how much data you have used today. Handy when something loads slowly, or when your plan has a limit.",
+      "description": "How fast your internet is, and how much data you used today.",
+      "light": "#8CCBFF",
       "uses": [
         { "what": "Arrows", "does": "Up is what your PC sends, down is what it receives." },
         { "what": "Ring", "does": "The data of today. The bright part was downloaded, the faint part uploaded." },
@@ -25,7 +26,8 @@
     {
       "id": "prayer",
       "name": "Prayer times",
-      "description": "Shows the next prayer, when it is and how long is left, so you never have to look it up. It can also tell you when the time comes.",
+      "description": "The next prayer, when it is, and how long is left.",
+      "light": "#FFCE85",
       "uses": [
         { "what": "Ring", "does": "Fills up as the next prayer comes closer, and turns orange in the last 15 minutes." },
         { "what": "Click", "does": "Shows all of today's times." }
@@ -33,8 +35,8 @@
       "icon": "icon-prayer.png",
       "preview": "preview-prayer.png",
       "setup": {
-        "title": "Where are you?",
-        "text": "Prayer times depend on your city. Open the list, type the first letters of your city, and press Save. If it is not there, click the pill later and enter your coordinates.",
+        "title": "Which city are you in?",
+        "text": "Prayer times needs to know this once. It stays on this PC. Not in the list? Click the pill later and enter your coordinates.",
         "keys": [ "City" ]
       },
       "hiddenBy": "no-prayers.txt",
@@ -58,17 +60,17 @@
     "error.txt"
   ],
   "groups": [
-    { "name": "Data", "about": "For internet plans with a limit." },
-    { "name": "Place", "about": "Where you are, and how the times are worked out." },
-    { "name": "Times and notices", "about": "How a time is written, and when you are told." },
+    { "name": "Data limit", "icon": "E9D2", "about": "For internet plans with a limit." },
+    { "name": "City and times", "icon": "E707", "about": "Where you are, and how the times are worked out." },
+    { "name": "Notices", "icon": "EA8F", "about": "When you are told, and how early." },
     { "name": "Appearance", "about": "Automatic adds a background only when needed." }
   ],
   "settings": [
     {
       "pill": "speed",
-      "group": "Data",
-      "label": "Data limit",
-      "help": "For all apps together: a card comes up when it is passed. A limit for one app is set in the list of apps. 0 means no limit.",
+      "group": "Data limit",
+      "label": "Limit",
+      "help": "A card comes up when all apps together pass it. 0 means no limit. For one app, set it in the list of apps.",
       "type": "number",
       "style": "text",
       "file": "limit.txt",
@@ -80,7 +82,7 @@
     },
     {
       "pill": "speed",
-      "group": "Data",
+      "group": "Data limit",
       "key": "limitPeriod",
       "label": "The limit counts",
       "type": "choice",
@@ -187,7 +189,7 @@
     },
     {
       "pill": "prayer",
-      "group": "Place",
+      "group": "City and times",
       "key": "City",
       "label": "City",
       "type": "choice",
@@ -296,7 +298,7 @@
     },
     {
       "pill": "prayer",
-      "group": "Place",
+      "group": "City and times",
       "key": "Method",
       "label": "Calculation method",
       "help": "Choosing a city sets its usual method.",
@@ -317,7 +319,7 @@
     },
     {
       "pill": "prayer",
-      "group": "Place",
+      "group": "City and times",
       "key": "HanafiAsr",
       "label": "Later Asr (Hanafi)",
       "type": "toggle",
@@ -330,7 +332,7 @@
     },
     {
       "pill": "prayer",
-      "group": "Times and notices",
+      "group": "City and times",
       "key": "Use24Hour",
       "label": "Clock",
       "type": "choice",
@@ -343,7 +345,7 @@
     },
     {
       "pill": "prayer",
-      "group": "Times and notices",
+      "group": "Notices",
       "key": "Notify",
       "label": "Notice at prayer time",
       "help": "A small card and a soft sound.",
@@ -357,7 +359,7 @@
     },
     {
       "pill": "prayer",
-      "group": "Times and notices",
+      "group": "Notices",
       "key": "RemindMinutes",
       "label": "Remind me before",
       "type": "choice",

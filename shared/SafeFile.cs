@@ -116,5 +116,18 @@ static class SafeFile
             file.Flush(true);
         }
         Swap(fresh, path);
+        Tidy(path);
+    }
+
+    // A program that was ended in the middle of writing leaves its half behind.
+    static void Tidy(string path)
+    {
+        try
+        {
+            foreach (string left in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFileName(path) + ".*.new"))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(left) > TimeSpan.FromMinutes(1)) File.Delete(left);
+        }
+        catch (IOException) { } // next time
+        catch (UnauthorizedAccessException) { }
     }
 }
