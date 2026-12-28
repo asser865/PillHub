@@ -979,8 +979,12 @@ static partial class WindowTest
         foreach (string name in new[] { "N", "U", "U" })
         {
             var pressed = itemOf(name);
-            pressed.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent, Source = pressed });
-            Wait(0.05);
+            // windows of other programs, such as the tests beside this one, may take the mouse in that moment, and then it is let go
+            for (int i = 0; i < 12 && Mouse.Captured != Get(w, "bar"); i++)
+            {
+                pressed.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent, Source = pressed });
+                Wait(0.05);
+            }
             True(Get(w, "hand") != null && Mouse.Captured == Get(w, "bar"), name + " is in the hand after a press" + (Get(w, "hand") == null ? ": it is not" : "") + ", the mouse is with " + (Mouse.Captured == null ? "nobody" : Mouse.Captured.GetType().Name));
             Mouse.Capture(null);
             True(Get(w, "hand") == null, "and goes back when another window takes the mouse");
