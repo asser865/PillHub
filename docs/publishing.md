@@ -6,9 +6,10 @@ Everything comes from one GitHub release of this repository, with the tag `store
 
 ## An update
 
-1. Raise the version and say what is new, in `src\hub\version.json` for the hub or in the pill's `widget.json` (`"notes"`).
-2. Add the same to [CHANGELOG.md](../CHANGELOG.md), in the words of someone who uses it.
-3. Push to `main`.
+1. Raise the version, in `src\hub\version.json` for the hub or in the pill's `widget.json`. `"notes"` beside it is one sentence for the small card.
+2. Write what is `new` and what is `fixed` in this version into `changes.json` in the same folder: short sentences, without a full stop. Pill Hub shows them before the update, on a card after it, and on the page "What is new". **A version that says nothing there is not built,** so it cannot go out.
+3. Add the same to [CHANGELOG.md](../CHANGELOG.md), in the words of someone who uses it.
+4. Push to `main`.
 
 That is all. [GitHub builds, tests and publishes it](../.github/workflows/publish.yml), which takes a few minutes. Every Pill Hub looks for updates when it starts and every 6 hours, shows a card, and installs it with one click, or without a click where automatic updates are on.
 

@@ -27,6 +27,7 @@ partial class HubWindow
             Clear(state);
             moving.Clear();
             BuildUpdates(ready, update, failed, done);
+            if (done.Count > 0) hub.SawNews();
         }
         foreach (var one in moving) one();
     }
@@ -81,16 +82,20 @@ partial class HubWindow
             var offer = hub.UpdateFor(w);
             var row = rows.Find(delegate(Row r) { return r.Id == w.M.Id; });
             UpdateLine(lines, row == null ? null : row.Picture.Source, w.M.Name, offer, w.M.Version, delegate { Flush(); hub.Update(w); },
-                delegate { return w.Busy ?? (hub.Waits(w.M.Id) ? "Waiting" : null); }, delegate { return w.Percent; }, delegate { return w.NotUpdated ? w.Problem : null; });
+                delegate { return w.Busy ?? (hub.Waits(w.M.Id) ? "Waiting" : null); }, delegate { return w.Percent; }, delegate { return w.NotUpdated ? w.Problem : null; }, hub.NewsFor(w));
         }
         if (update != null)
             UpdateLine(lines, Icon, "Pill Hub", update, Hub.Version, delegate { Flush(); hub.UpdateHub(); },
-                delegate { return hub.HubUpdating ? "Updating" : hub.Waits("hub") ? "Waiting" : null; }, delegate { return hub.HubPercent; }, delegate { return hub.HubProblem; });
+                delegate { return hub.HubUpdating ? "Updating" : hub.Waits("hub") ? "Waiting" : null; }, delegate { return hub.HubPercent; }, delegate { return hub.HubProblem; }, hub.NewsFor(update));
 
         if (done.Count > 0)
         {
             var news = Group("Just updated", null);
-            foreach (var item in done) Put(news, Line(item.Name, string.IsNullOrEmpty(item.Notes) ? "Your settings are as before." : item.Notes, null, false));
+            foreach (var item in done)
+            {
+                bool points = item.New.Count + item.Fixed.Count > 0;
+                Put(news, points ? (UIElement)Version(item.Name, null, item.New, item.Fixed, Few) : Line(item.Name, string.IsNullOrEmpty(item.Notes) ? "Your settings are as before." : item.Notes, null, false));
+            }
         }
 
         var how = Group("How updates come", null);
@@ -101,7 +106,7 @@ partial class HubWindow
     }
 
     // One update: what it is, and at its end a button or how far it is. "busy" says what is being done now, or null.
-    void UpdateLine(StackPanel lines, ImageSource picture, string name, Offer offer, Version have, Action run, Func<string> busy, Func<int> percent, Func<string> problem)
+    void UpdateLine(StackPanel lines, ImageSource picture, string name, Offer offer, Version have, Action run, Func<string> busy, Func<int> percent, Func<string> problem, NewsItem news)
     {
         var state = Text("", 12.5, "AccentInk", true);
         var button = Button("", "Main", null);
@@ -115,7 +120,16 @@ partial class HubWindow
         var line = PillLine(picture, name + " " + offer.Version, "", state, end);
         var about = (TextBlock)((StackPanel)line.Children[2]).Children[1];
         about.LineHeight = 17;
-        Put(lines, line);
+        bool points = news != null && news.New.Count + news.Fixed.Count > 0;
+        var both = new StackPanel();
+        both.Children.Add(line);
+        if (points)
+        {
+            var what = Points(news.New, news.Fixed, Few);
+            what.Margin = new Thickness(((FrameworkElement)line.Children[0]).Width + ((FrameworkElement)line.Children[0]).Margin.Right, 6, 0, 0); // under the name
+            both.Children.Add(what);
+        }
+        Put(lines, both);
         moving.Add(delegate
         {
             string now = busy(), wrong = now == null ? problem() : null;
@@ -123,7 +137,7 @@ partial class HubWindow
             bool counted = now != null && now.StartsWith("Updating") && far > 0;
             state.Text = now == null ? wrong != null ? "Not updated" : "" : counted ? far >= 100 ? "Installing" : far + "%" : now;
             state.SetResourceReference(TextBlock.ForegroundProperty, wrong != null ? "Warn" : "AccentInk");
-            about.Text = wrong ?? (string.IsNullOrEmpty(offer.Notes) ? "You have " + have + "." : offer.Notes + (offer.Notes.EndsWith(".") ? "" : ".") + " You have " + have + ".");
+            about.Text = wrong ?? (points || string.IsNullOrEmpty(offer.Notes) ? "You have " + have + "." : offer.Notes + (offer.Notes.EndsWith(".") ? "" : ".") + " You have " + have + ".");
             button.Content = wrong != null ? "Try again" : "Update";
             button.Visibility = now == null ? Visibility.Visible : Visibility.Hidden; // its room stays
             bar.Visibility = now == null ? Visibility.Hidden : Visibility.Visible;
@@ -151,7 +165,98 @@ partial class HubWindow
             catch (System.Runtime.InteropServices.ExternalException) { Say("It was not copied", "Another program is using the clipboard. Try again."); }
         });
         Put(lines, Line("Pill Hub " + Hub.Version, "The exact version is useful when you ask for help.", copy, "Copy the version"));
-        Put(lines, Line("What is new", "The changes of every version, in your browser.", Button("Open the page", "Plain", delegate { Open(Installed.Page + "/blob/main/CHANGELOG.md"); }), "Open the page with what is new"));
+        Put(lines, Line("What is new", "What the versions of Pill Hub and of your pills brought.", Button("Show", "Plain", delegate { Go(Place.Hub, NewsTab); }), "Show what is new"));
+    }
+
+    // ---- what is new ----
+
+    const string NewsTab = "What is new";
+    const int Few = 5; // of an update, on the page Updates
+
+    public void ShowUpdates() { Go(Place.Hub, "Updates"); }
+
+    // "New" and "Fixed", each with its sentences. No more than "most" of them; the page "What is new" has them all.
+    StackPanel Points(List<string> fresh, List<string> right, int most)
+    {
+        var all = new StackPanel();
+        List<string> one, two;
+        int left = NewsItem.Some(fresh, right, most, out one, out two);
+        foreach (var part in new[] { one, two })
+            for (int i = 0; i < part.Count; i++)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, all.Children.Count == 0 ? 0 : i == 0 ? 8 : 3, 0, 0) };
+                var sign = Text(i > 0 ? "" : part == one ? "New" : "Fixed", 12.5, part == one ? "AccentInk" : "Ink", true);
+                sign.Width = 48;
+                sign.LineHeight = 17;
+                sign.VerticalAlignment = VerticalAlignment.Top;
+                row.Children.Add(To(sign, Dock.Left));
+                var words = Text(part[i], 12.5, "Muted", false);
+                words.LineHeight = 17;
+                row.Children.Add(words);
+                all.Children.Add(row);
+            }
+        if (left > 0)
+        {
+            var more = Text(left + " more under \"" + NewsTab + "\"", 12.5, "Muted", false);
+            more.Margin = new Thickness(48, 5, 0, 0);
+            all.Children.Add(more);
+        }
+        return all;
+    }
+
+    // Everything that is here with what its versions brought, and before it what waits to be installed.
+    void NewsPage()
+    {
+        var ready = hub.Updates();
+        var update = hub.HubUpdate;
+        var pills = hub.Widgets;
+        string state = "hub/News/" + (update == null ? "" : update.Version.ToString()) + "|" + string.Join(",", ready.ConvertAll(delegate(Widget w) { return w.M.Id + hub.UpdateFor(w).Version; })) + "|" + string.Join(",", pills.ConvertAll(delegate(Widget w) { return w.M.Id + w.M.Version + "/" + hub.ChangesOf(w).Count; }));
+        if (shown == state) return;
+        Clear(state);
+        var waiting = new List<NewsItem>();
+        if (update != null) waiting.Add(hub.NewsFor(update));
+        foreach (var w in ready) waiting.Add(hub.NewsFor(w));
+        waiting.RemoveAll(delegate(NewsItem n) { return n == null || n.New.Count + n.Fixed.Count == 0; });
+        if (waiting.Count > 0)
+        {
+            var lines = Group("Ready to install", "You get this with the updates that wait.");
+            foreach (var item in waiting) Put(lines, Version(item.Name, null, item.New, item.Fixed, int.MaxValue));
+            var go = Button("Go to Updates", "Main", ShowUpdates);
+            go.HorizontalAlignment = HorizontalAlignment.Left;
+            Put(lines, go);
+        }
+        Versions("Pill Hub", Hub.Version, Hub.Changes);
+        foreach (var w in pills)
+        {
+            string name = w.M.Parts.Count > 1 ? string.Join(" and ", w.M.Parts.ConvertAll(delegate(Part p) { return p.Name; })) : w.M.Name;
+            Versions(name, w.M.Version, hub.ChangesOf(w));
+        }
+        var rest = Group("Every version", null);
+        Put(rest, Line("The whole list", "All changes since the first version, in your browser.", Button("Open the page", "Plain", delegate { Open(Installed.Page + "/blob/main/CHANGELOG.md"); }), "Open the page with all changes"));
+    }
+
+    void Versions(string name, Version have, List<Change> changes)
+    {
+        var here = changes.FindAll(delegate(Change c) { return c.Version <= have; }); // the source may hold one that is still to come
+        if (here.Count == 0) return;
+        var lines = Group(name, "You have " + have + ".");
+        foreach (var c in here) Put(lines, Version(c.Version.ToString(), c.Day, c.New, c.Fixed, int.MaxValue));
+    }
+
+    StackPanel Version(string name, string day, List<string> fresh, List<string> right, int most)
+    {
+        var both = new StackPanel();
+        var top = new WrapPanel();
+        var title = Text(name, 14, "Ink", true);
+        title.Margin = new Thickness(0, 0, 12, 0);
+        top.Children.Add(title);
+        DateTime when;
+        if (day != null && DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out when)) top.Children.Add(Text(when.ToString("d MMMM yyyy", CultureInfo.InvariantCulture), 12.5, "Muted", false));
+        both.Children.Add(top);
+        var points = Points(fresh, right, most);
+        points.Margin = new Thickness(0, 6, 0, 0);
+        both.Children.Add(points);
+        return both;
     }
 
     Line Line(string label, string help, Button button, string spoken)

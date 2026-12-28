@@ -1,5 +1,11 @@
 # Changelog
 
+## Pill Hub 1.7.0 (28 December 2026)
+
+- New: after each update a card says what is new and what is fixed. It stays until you have seen it, and comes once.
+- New: "What is new" in the settings lists the changes of Pill Hub and of every pill. What waits to be installed is at the top.
+- The page Updates and the card list what is new and what is fixed.
+
 ## Pill Hub 1.6.0 (28 December 2026)
 
 **A new window**

@@ -127,6 +127,7 @@ partial class Hub
             PutBack(); // the hub may have been ended in the middle of an update
             ReadWidgets();
             LoadCachedCatalog();
+            WhatCame();
             Tell();
             foreach (var w in Widgets)
             {

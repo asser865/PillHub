@@ -13,6 +13,7 @@ class Offer
 {
     public string Id, Name, Description, Url, Sha256, Notes, IconData;
     public Version Version, MinHub;
+    public List<Change> Changes = new List<Change>(); // of this version and some before it
     public long Size;
     public int Share;    // to how many of a hundred installations it is offered, while a version is given out step by step
     public bool Paused;  // something is wrong with it: it is offered to nobody
@@ -28,6 +29,7 @@ class Offer
             Sha256 = Js.Text(d, "sha256", ""),
             Notes = Js.Text(d, "notes", ""),
             IconData = Js.Text(d, "icon"),
+            Changes = Change.Read(d),
             Version = Manifest.ReadVersion(Js.Text(d, "version")),
             MinHub = Manifest.ReadVersion(Js.Text(d, "minHub"))
         };
@@ -190,8 +192,8 @@ partial class Hub
             ready.RemoveAll(delegate(Widget w) { return HasFailed(w.M.Id, UpdateFor(w).Version); });
             foreach (var w in ready)
             {
-                var offer = UpdateFor(w);
-                if (UpdateNow(w)) installed.Add(new NewsItem { Name = w.M.Name + " " + offer.Version, Notes = offer.Notes });
+                var item = NewsFor(w);
+                if (UpdateNow(w)) installed.Add(item);
             }
             ready.Clear();
         }
@@ -209,8 +211,8 @@ partial class Hub
         string told = string.Join(",", ready.ConvertAll(delegate(Widget w) { return w.M.Id + UpdateFor(w).Version; })) + (hubOffer == null ? "" : ",hub" + hubOffer.Version);
         if (!asked && told.Length > 0 && told != Config.Told)
         {
-            if (hubOffer != null) news.Ready.Add(new NewsItem { Name = "Pill Hub " + hubOffer.Version, Notes = hubOffer.Notes });
-            foreach (var w in ready) news.Ready.Add(new NewsItem { Name = w.M.Name + " " + UpdateFor(w).Version, Notes = UpdateFor(w).Notes });
+            if (hubOffer != null) news.Ready.Add(NewsFor(hubOffer));
+            foreach (var w in ready) news.Ready.Add(NewsFor(w));
             news.Told = told;
         }
         return news.Ready.Count + news.Installed.Count > 0 ? news : null;
@@ -257,13 +259,89 @@ partial class Hub
 
     public readonly List<NewsItem> Done = new List<NewsItem>(); // what was updated since this start; locked by itself
 
-    void HasDone(string name, Version version, string notes)
+    void HasDone(NewsItem item)
     {
         lock (Done)
         {
-            Done.RemoveAll(delegate(NewsItem n) { return n.Name.StartsWith(name + " "); });
-            Done.Insert(0, new NewsItem { Name = name + " " + version, Notes = notes });
+            Done.RemoveAll(delegate(NewsItem n) { return n.Of == item.Of; });
+            Done.Insert(0, item);
         }
+    }
+
+    // ---- what is new: said before an update and after it ----
+
+    public static readonly List<Change> Changes = OwnChanges(); // of the hub itself, also the ones of a version still to come
+
+    static List<Change> OwnChanges()
+    {
+        using (var from = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("changes.json"))
+            if (from != null) using (var reader = new StreamReader(from, Encoding.UTF8)) return Change.Read(Js.Parse(reader.ReadToEnd()));
+        return new List<Change>();
+    }
+
+    // A pill from before Pill Hub 1.7.0 does not carry its list, so then the one online is taken.
+    public List<Change> ChangesOf(Widget w)
+    {
+        if (w.M.Changes.Count > 0) return w.M.Changes;
+        var known = Offers.Find(delegate(Offer o) { return o.Id == w.M.Id && o.Changes.Count > 0; });
+        return known == null ? w.M.Changes : known.Changes;
+    }
+
+    public NewsItem NewsFor(Widget w)
+    {
+        var offer = UpdateFor(w);
+        return offer == null ? null : NewsItem.Make(w.M.Id, w.M.Name, w.M.Version, offer.Version, offer.Changes, offer.Notes);
+    }
+
+    public NewsItem NewsFor(Offer own) { return NewsItem.Make("hub", "Pill Hub", Version, own.Version, own.Changes, own.Notes); }
+
+    // Compares what is here with what the user was told about, at every start. So it does not matter how a new version came: by
+    // the hub, with the installer, or from the copy of the hub before this one.
+    void WhatCame()
+    {
+        var seen = new Dictionary<string, Version>();
+        foreach (var one in Config.News.Split(','))
+        {
+            var part = one.Split(' ');
+            if (part.Length == 2) seen[part[0]] = Manifest.ReadVersion(part[1]);
+        }
+        bool before = Faulty == null && File.Exists(Trial.OldOf(Exe));
+        if (!seen.ContainsKey("hub") && before) // the version before this one did not write it down
+        {
+            seen["hub"] = Manifest.ReadVersion(FileVersionInfo.GetVersionInfo(Trial.OldOf(Exe)).FileVersion) ?? new Version(0, 0, 0);
+            if (seen["hub"] >= Version) seen.Remove("hub");
+        }
+        var now = new List<string> { Told("hub", "Pill Hub", Version, Changes, seen) };
+        foreach (var w in Widgets) now.Add(Told(w.M.Id, w.M.Name, w.M.Version, ChangesOf(w), seen));
+        string all = string.Join(",", now);
+        if (all != Config.News) { Config.News = all; Config.Save(); }
+        List<NewsItem> done;
+        lock (Done) done = new List<NewsItem>(Done);
+        var n = Fresh;
+        if (done.Count > 0 && n != null) n(new News { Installed = done });
+    }
+
+    // A new pill has no news. The answer is what is kept: the version that the user knows about.
+    string Told(string id, string name, Version version, List<Change> changes, Dictionary<string, Version> seen)
+    {
+        Version had;
+        bool newer = seen.TryGetValue(id, out had) && had != null && had < version;
+        if (newer) HasDone(NewsItem.Make(id, name, had, version, changes, null));
+        return id + " " + (newer ? had : version);
+    }
+
+    // the user has seen what is new in all that is here
+    public void SawNews()
+    {
+        Do(delegate
+        {
+            var now = new List<string> { "hub " + Version };
+            foreach (var w in Widgets) now.Add(w.M.Id + " " + w.M.Version);
+            string all = string.Join(",", now);
+            if (all == Config.News) return;
+            Config.News = all;
+            Config.Save();
+        });
     }
 
     void Wanted(string id, Action action)
@@ -335,10 +413,11 @@ partial class Hub
         w.Percent = 0;
         w.NotUpdated = false;
         bool done = false;
+        var item = NewsFor(w);
         Guard(w, "Updating", delegate
         {
             var package = Fetch(offer, delegate(int p) { w.Percent = p; w.Busy = "Updating, " + p + "%"; Tell(); });
-            OnWorker(delegate { if (Find(offer.Id) == w) { Install(package, offer); done = true; HasDone(w.M.Name, offer.Version, offer.Notes); } }); // it may have been removed meanwhile
+            OnWorker(delegate { if (Find(offer.Id) == w) { Install(package, offer); done = true; HasDone(item); } }); // it may have been removed meanwhile
         });
         w.NotUpdated = !done;
         if (!done) Tell();
@@ -680,11 +759,7 @@ partial class Hub
     // A program from before that is still there belongs to a new version that has not run for two minutes yet (Trial.cs).
     void CleanUp()
     {
-        if (File.Exists(Trial.OldOf(Exe)))
-        {
-            Trial.DropBad(Exe);
-            if (Faulty == null) HasDone("Pill Hub", Version, null);
-        }
+        if (File.Exists(Trial.OldOf(Exe))) Trial.DropBad(Exe);
         else Trial.Forget(Exe);
         if (Faulty != null) NoteFailed("hub", Faulty);
     }

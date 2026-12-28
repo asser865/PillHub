@@ -3,7 +3,7 @@
 # of itself in place of pills. Build with .\build.ps1 first (or -NoSetup). Takes a few minutes.   .\tests\quick.ps1 [folder for the pictures]
 # One test, many times side by side, for a fault that comes only now and then:   .\tests\quick.ps1 -Only Settings -Times 8
 # To see that a test fails without a piece of the program: take that piece out of a copy of this folder.   .\tests\quick.ps1 -Only Guide -Program folder
-param([string]$Pictures, [string[]]$Only, [int]$Times = 1, [int]$Seconds = 90, [string]$Program)
+param([string]$Pictures, [string[]]$Only, [int]$Times = 1, [int]$Seconds = 150, [string]$Program)
 $ErrorActionPreference = 'Stop'
 $root = if ($Program) { (Resolve-Path $Program).Path } else { Split-Path $PSScriptRoot }
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
@@ -21,7 +21,7 @@ if (-not (Test-Path "$root\dist\PillHub\widgets")) { throw 'Build it first: .\bu
 Copy-Item "$root\dist\PillHub\widgets" "$work\widgets" -Recurse
 Copy-Item "$root\src\pill-kit\template\widget.json" "$work\template.json"
 foreach ($own in 'sizes', 'guide', 'mine', 'looks') { New-Item -ItemType Directory "$work\$own" | Out-Null; Copy-Item "$work\widgets" "$work\$own\widgets" -Recurse }
-$hub = @("/win32manifest:$root\src\hub\app.manifest", "/resource:$root\src\hub\hub.ico,hub.ico", "/resource:$root\src\hub\window\Theme.xaml,Theme.xaml", "/r:$fw\Accessibility.dll", "$root\src\shared\common\BarMenu.cs", "$root\src\shared\common\SafeFile.cs", "$root\src\shared\common\Journal.cs")
+$hub = @("/win32manifest:$root\src\hub\app.manifest", "/resource:$root\src\hub\hub.ico,hub.ico", "/resource:$root\src\hub\window\Theme.xaml,Theme.xaml", "/resource:$root\src\hub\changes.json,changes.json", "/r:$fw\Accessibility.dll", "$root\src\shared\common\BarMenu.cs", "$root\src\shared\common\SafeFile.cs", "$root\src\shared\common\Journal.cs")
 $hub += 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.Xaml.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll' | ForEach-Object { "/r:$fw\$_" }
 $hub += (Get-ChildItem "$root\src\hub" -Filter *.cs -Recurse | Where-Object Name -ne 'Program.cs').FullName
 

@@ -175,6 +175,7 @@ class App
     readonly NotifyIcon icon = new NotifyIcon();
     const string ReportSign = "?report"; // asked for in place of a pill; no pill can have this name
     bool wantWindow, quitting, again;
+    bool showNews; // the page with the updates is asked for, by the card
     object window;
 
     public App(Hub hub, EventWaitHandle show, EventWaitHandle quit, string sameArgs)
@@ -203,10 +204,15 @@ class App
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("hub.ico")) mark = new Icon(stream, 32, 32);
         var card = new UpdateCard(mark, delegate
         {
+            showNews = true;
             hub.UpdateAll();
             if (hub.HubUpdate != null) hub.UpdateHub();
             OpenWindow(); // where it shows how far it is
-        }, delegate(News news) { hub.Seen(news.Told); });
+        }, delegate(News news)
+        {
+            hub.Seen(news.Told);
+            if (news.Installed.Count > 0) hub.SawNews();
+        }, delegate { showNews = true; OpenWindow(); });
         hub.Fresh += delegate(News news) { OnMain(delegate { card.Say(news); }); };
         hub.Replaced += delegate { updated = true; OnMain(delegate { Leave(true); }); };
         var ear = ThreadPool.RegisterWaitForSingleObject(show, delegate { OnMain(OpenWindow); }, null, -1, false);
@@ -305,9 +311,12 @@ class App
     [MethodImpl(MethodImplOptions.NoInlining)]
     void ShowWhatWasAsked(HubWindow w)
     {
+        bool news = showNews;
+        showNews = false;
         string what = hub.WhatToShow();
         if (what != null && what.EndsWith(".pill", StringComparison.OrdinalIgnoreCase)) w.AskToAdd(what);
         else if (what == ReportSign) w.ShowReport();
+        else if (what == null && news) w.ShowUpdates();
         else w.ShowPill(what);
     }
 

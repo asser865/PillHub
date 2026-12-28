@@ -86,6 +86,27 @@ static class Js
     }
 }
 
+// What one version brought, in short sentences for the user. Written in changes.json beside the source.
+class Change
+{
+    public Version Version;
+    public string Day; // 2026-12-28, or null
+    public List<string> New, Fixed;
+
+    // newest first
+    public static List<Change> Read(Dictionary<string, object> d)
+    {
+        var all = new List<Change>();
+        foreach (var c in Js.Children(d, "changes"))
+        {
+            var one = new Change { Version = Manifest.ReadVersion(Js.Text(c, "version")), Day = Js.Text(c, "day"), New = Js.Texts(c, "new"), Fixed = Js.Texts(c, "fixed") };
+            if (one.Version != null && one.New.Count + one.Fixed.Count > 0) all.Add(one);
+        }
+        all.Sort(delegate(Change a, Change b) { return b.Version.CompareTo(a.Version); });
+        return all;
+    }
+}
+
 class Option
 {
     public string Value, Label;
@@ -129,6 +150,7 @@ class Manifest
     public Dictionary<string, string> Signs = new Dictionary<string, string>(); // and its sign, of Segoe MDL2 Assets
     public List<string> Data = new List<string>();  // the user's files next to the program
     public List<string> Files = new List<string>(); // what the package brought
+    public List<Change> Changes = new List<Change>(); // what its versions brought
 
     public static Version ReadVersion(string text)
     {
@@ -187,7 +209,8 @@ class Manifest
             Icon = Inside(Js.Text(d, "icon"), "icon"),
             Hint = Js.Text(d, "hint"),
             Data = Js.Texts(d, "data"),
-            Files = Js.Texts(d, "files")
+            Files = Js.Texts(d, "files"),
+            Changes = Change.Read(d)
         };
         if (m.Id == null || !GoodId.IsMatch(m.Id)) throw new HubException("widget.json: \"id\" has to be 2 to 41 small letters, digits or dashes.");
         if (string.IsNullOrWhiteSpace(m.Name)) throw new HubException("widget.json: \"name\" is missing.");
@@ -447,6 +470,7 @@ class Config
     public Dictionary<string, object> Guide; // how the pills were before the guide, while it is open: see Before
     public int Width, Height; // of the window, as the user left it
     public string Told = ""; // the updates a notice was already shown for
+    public string News = ""; // "hub 1.7.0,pulse 1.9.0": the versions whose news the user has seen
     public string Mended; // what the user should know: the settings were damaged, and what was done about it
     const int Format = 1; // of hub.json; goes up when an older Pill Hub could not understand it any more
     // Each step brings the values from one format to the next. A file without a number is format 0; it needs no change.
@@ -499,7 +523,7 @@ class Config
         catch (UnauthorizedAccessException e) { Log.Write(e); }
     }
 
-    static readonly string[] Known = { "format", "enabled", "autoUpdate", "toured", "look", "told", "failed", "width", "height", "previews", "installation", "checks", "guide" };
+    static readonly string[] Known = { "format", "enabled", "autoUpdate", "toured", "look", "told", "failed", "width", "height", "previews", "installation", "checks", "guide", "news" };
 
     // Brings values of an older format up to date. Null when a step fails: then the file stays as it is, and is read as it was written.
     static Dictionary<string, object> Upgraded(string text)
@@ -541,6 +565,7 @@ class Config
             Toured = Js.Flag(d, "toured", false);
             Guide = Js.Child(d, "guide");
             Told = Js.Text(d, "told", "");
+            News = Js.Text(d, "news", "");
             Failed = Js.Text(d, "failed", "");
             Width = Js.Number(d, "width", 0);
             Height = Js.Number(d, "height", 0);
@@ -569,6 +594,7 @@ class Config
         if (Toured) d["toured"] = true;
         if (Guide != null) d["guide"] = Guide;
         d["told"] = Told;
+        if (News.Length > 0) d["news"] = News;
         if (Failed.Length > 0) d["failed"] = Failed;
         if (Width > 0) { d["width"] = Width; d["height"] = Height; }
         return Js.Write(d);

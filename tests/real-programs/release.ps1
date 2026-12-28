@@ -44,6 +44,7 @@ try {
     New-Item -ItemType Directory "$t\project\src\pills", "$t\project\tools" | Out-Null
     foreach ($i in 'src\hub', 'src\installer', 'src\shared', 'src\pill-kit', 'build.ps1', 'tools\new-pill.ps1', 'publish.ps1') { Copy-Item "$root\$i" "$t\project\$i" -Recurse }
     [IO.File]::WriteAllText("$t\project\src\hub\version.json", '{ "version": "1.0.0" }')
+    [IO.File]::WriteAllText("$t\project\src\hub\changes.json", '{ "changes": [ { "version": "1.0.0", "new": [ "The first version" ] } ] }')
     & "$t\project\tools\new-pill.ps1" 'Trial pill' | Out-Null
     $publish = "$t\project\publish.ps1"; $web = "$t\web"
     $said = & $publish -LocalFolder $web 6>&1 | Out-String
@@ -90,11 +91,11 @@ try {
     $said = & $publish -LocalFolder $web 3>&1 6>&1 | Out-String
     Check 'a change without a higher version is pointed out' ($said -match 'was changed, but its version is still 1\.0\.0')
     & $publish trial-pill 1.1.0 'Now with "quotes" and more' -LocalFolder $web 6>&1 | Out-Null
-    & $publish hub 1.1.0 'A better hub' -LocalFolder $web 6>&1 | Out-Null
+    & $publish hub 1.1.0 'A better hub' -New 'A clock' -Fixed 'It "stopped"', 'It was slow' -LocalFolder $web 6>&1 | Out-Null
     $list = Get-Content "$web\catalog.json" -Raw | ConvertFrom-Json
     $setup = "$web\PillHub-Setup.exe"
     Check 'the installer goes along with the hub' ((Test-Path $setup) -and (Get-Item $setup).VersionInfo.FileVersion -eq '1.1.0.0')
-    Check 'both updates are on the list, with what is new' ($list.widgets[0].version -eq '1.1.0' -and $list.widgets[0].notes -eq 'Now with "quotes" and more' -and $list.hub.version -eq '1.1.0')
+    Check 'both updates are on the list, with what is new' ($list.widgets[0].version -eq '1.1.0' -and $list.widgets[0].notes -eq 'Now with "quotes" and more' -and $list.hub.version -eq '1.1.0' -and $list.widgets[0].changes[0].new[0] -eq 'Now with "quotes" and more' -and $list.hub.changes[0].new[0] -eq 'A clock' -and $list.hub.changes[0].fixed[1] -eq 'It was slow' -and $list.hub.changes[1].version -eq '1.0.0')
     Press 'Hub settings'; Press 'Check now'
     Press 'Update Trial pill'
     $exe = "$t\app\widgets\trial-pill\TrialPill.exe"

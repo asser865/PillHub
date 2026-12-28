@@ -1,0 +1,27 @@
+{ "changes": [
+  { "version": "1.8.0", "day": "2026-12-28",
+    "new": [
+      "\"Move to taskbar\" in the right-click menu takes a pill out of a stack",
+      "A blue frame shows where a pill will lie while you drag it" ],
+    "fixed": [
+      "A pill no longer stays stuck in its stack when you drag it out",
+      "Both pills no longer disappear on Windows 11 while Search or Start is open",
+      "They no longer disappear behind the taskbar on Windows 11" ] },
+  { "version": "1.7.2", "day": "2026-12-27",
+    "new": [
+      "Data limits by day, week or month, also for one app",
+      "A card says when a limit is passed",
+      "The prayer reminder has a sound of its own, soft bells",
+      "Pills share one place when the taskbar is full" ],
+    "fixed": [
+      "The numbers keep still while they change",
+      "Much less work for the processor" ] },
+  { "version": "1.2.1", "day": "2026-12-26",
+    "fixed": [
+      "Text has no dark edges any more on a dark taskbar" ] },
+  { "version": "1.2.0", "day": "2026-12-26",
+    "new": [
+      "Prayer times: \"Quiet for today\"" ],
+    "fixed": [
+      "It uses less processor time and memory" ] }
+] }

@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
+[assembly: AssemblyVersion("1.6.0.0")] // the hub reads its own version here
 static class UpdateTest
 {
     const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
@@ -116,6 +117,88 @@ static class UpdateTest
             True(Refused(delegate { Hub.Look(Package("2.0.0", name)); }) != null, "a package with a file \"" + name + "\" is refused");
         True(Directory.GetFileSystemEntries(Path.Combine(root, "widgets")).Length == 0, "and nothing is installed");
         hub.End(false);
+    }
+
+    // What is new is said after every update, however it came, until the user has seen it, and then no more.
+    static void WhatIsNew(string root)
+    {
+        Func<string, string[], string[], string> change = (v, fresh, right) => "{\"version\":\"" + v + "\",\"new\":[" + string.Join(",", fresh.Select(s => "\"" + s + "\"")) + "],\"fixed\":[" + string.Join(",", right.Select(s => "\"" + s + "\"")) + "]}";
+        string changes = "\"changes\":[" + change("1.1.0", new[] { "A sound" }, new[] { "It stopped" }) + "," + change("2.0.0", new[] { "A clock", "A sound" }, new string[0]) + "," + change("1.0.0", new[] { "First" }, new string[0]) + "," + change("3.0.0", new[] { "Later" }, new string[0]) + "]";
+        Action<string, string> put = delegate(string where, string version)
+        {
+            string folder = Path.Combine(where, "widgets", "sample");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Sample.exe"), "1");
+            File.WriteAllText(Path.Combine(folder, "widget.json"), Info(version).TrimEnd().TrimEnd('}') + "," + changes + "}");
+        };
+        News said = null;
+        Func<Action<Hub>, Hub> start = first =>
+        {
+            said = null;
+            var h = NewHub(root);
+            if (File.Exists(Path.Combine(root, "hub.json"))) h.Config.Load();
+            h.Fresh += delegate(News n) { said = n; };
+            if (first != null) first(h);
+            typeof(Hub).GetMethod("OnWorker", All).Invoke(h, new object[] { (Action)delegate { typeof(Hub).GetMethod("WhatCame", All).Invoke(h, null); } });
+            return h;
+        };
+        put(root, "1.0.0");
+        start(null).End(false);
+        True(said == null, "somebody new is not told about news");
+        start(null).End(false);
+        True(said == null, "and nothing when nothing came");
+
+        put(root, "2.0.0"); // as after the installer, or a copy of the hub before this one
+        for (int i = 0; i < 2; i++)
+        {
+            start(null).End(false);
+            True(said != null && said.Installed.Count == 1 && said.Installed[0].Name == "Sample 2.0.0", "a new version is told at every start until it was seen");
+            True(said != null && string.Join("|", said.Installed[0].New) == "A clock|A sound" && string.Join("|", said.Installed[0].Fixed) == "It stopped", "with all that came since the one before, each once, and nothing that is still to come");
+        }
+        var hub = start(null);
+        hub.SawNews(); hub.Finish(); hub.End(false);
+        start(null).End(false);
+        True(said == null, "once seen it is not told again");
+        put(root, "1.1.0"); start(null).End(false);
+        True(said == null, "nor after an older version was put back");
+        put(root, "2.0.0"); start(null).End(false);
+        True(said != null && string.Join("|", said.Installed[0].New) == "A clock|A sound" && said.Installed[0].Fixed.Count == 0, "but when it comes again");
+
+        // the hub itself, from a version that did not keep what was seen
+        string file = Path.Combine(root, "hub.json"), exe = Path.Combine(root, "PillHub.exe");
+        File.WriteAllText(file, "{\"enabled\":[]}");
+        File.WriteAllText(Trial.OldOf(exe), "old");
+        start(null).End(false);
+        True(said != null && said.Installed.Count == 1 && said.Installed[0].Name == "Pill Hub " + Hub.Version, "a new Pill Hub is told");
+        File.WriteAllText(file, "{\"enabled\":[]}");
+        start(h => h.Faulty = new Version(99, 0, 0)).End(false);
+        True(said == null, "but not when the one from before is back");
+        File.Delete(Trial.OldOf(exe));
+
+        // what waits says it too
+        hub = start(h => h.SawNews());
+        typeof(Hub).GetMethod("Take", All).Invoke(hub, new object[] { "{\"widgets\":[" + Entry("sample", "3.0.0", "," + changes) + "]}" });
+        var waits = hub.NewsFor(hub.Find("sample"));
+        True(waits != null && string.Join("|", waits.New) == "Later" && waits.Fixed.Count == 0, "an update that waits says what it brings, not what is here already");
+        hub.End(false);
+
+        // a pill from before 1.7.0 has no list of its own
+        File.WriteAllText(Path.Combine(root, "widgets", "sample", "widget.json"), Info("2.0.0"));
+        hub = start(null);
+        True(hub.ChangesOf(hub.Find("sample")).Count == 0, "without a list there is none");
+        typeof(Hub).GetMethod("Take", All).Invoke(hub, new object[] { "{\"widgets\":[" + Entry("sample", "2.0.0", "," + changes) + "]}" });
+        True(hub.ChangesOf(hub.Find("sample")).Count == 4 && hub.Updates().Count == 0, "then the one online is taken, and it is no update");
+        hub.End(false);
+
+        List<string> one, two;
+        var six = Enumerable.Range(1, 6).Select(i => "n" + i).ToList(); var three = new List<string> { "f1", "f2", "f3" };
+        True(NewsItem.Some(six, three, 5, out one, out two) == 4 && one.Count == 3 && two.Count == 2, "without room for all there is some of both");
+        True(NewsItem.Some(new List<string>(), three, 5, out one, out two) == 0 && two.Count == 3 && NewsItem.Some(six, new List<string>(), 5, out one, out two) == 1 && one.Count == 5, "and no room is wasted");
+        True(NewsItem.Some(six, three, int.MaxValue, out one, out two) == 0 && one.Count == 6 && two.Count == 3, "or all of it");
+
+        // the real texts: each version of what is here has them, and they fit on a card
+        True(Hub.Changes.Exists(c => c.Version == new Version(1, 6, 0)), "the hub has its own list");
+        foreach (var c in Hub.Changes) foreach (var s in c.New.Concat(c.Fixed)) True(s.Length <= 120 && !s.EndsWith("."), "short, without a full stop: " + s);
     }
 
     // What the page Updates is told on the way: how far it is, that it did not work and why, that it can be tried again, and that it is done.
@@ -356,6 +439,7 @@ static class UpdateTest
         string root = Path.Combine(a[0], "update-test");
         Serve();
         Downloads(Path.Combine(root, "downloads"));
+        WhatIsNew(Path.Combine(root, "news"));
         Told(Path.Combine(root, "told"));
         Cuts(root);
         ByItself(root);

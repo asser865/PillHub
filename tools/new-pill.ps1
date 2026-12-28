@@ -15,7 +15,7 @@ foreach ($pair in @('Pill.cs.txt', "$exe.cs"), @('widget.json', 'widget.json')) 
     $text = [IO.File]::ReadAllText("$src\pill-kit\template\$($pair[0])").Replace('__NAME__', $Name).Replace('__ID__', $id).Replace('__EXE__', $exe)
     [IO.File]::WriteAllText("$folder\$($pair[1])", $text, $utf8)
 }
-Copy-Item "$src\pill-kit\template\app.manifest" $folder
+Copy-Item "$src\pill-kit\template\app.manifest", "$src\pill-kit\template\changes.json" $folder
 [IO.File]::WriteAllText("$folder\build.json", "{ `"kit`": true }`n", $utf8)
 
 # a first icon: the letter it starts with. Replace icon.png with your own, 96 by 96.

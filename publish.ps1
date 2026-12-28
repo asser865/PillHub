@@ -2,9 +2,13 @@
 # GitHub runs it by itself at each push to main: .github\workflows\publish.yml
 #   .\publish.ps1 pulse 1.3.0 "Shows the temperature too"   raise one pill's version, say what is new, and publish
 #   .\publish.ps1 hub 1.1.0 "New look"                      the same for Pill Hub itself
+#   .\publish.ps1 pulse 1.3.0 "Warmer" -New "A clock", "A sound" -Fixed "It stopped after sleep"      with a list for the users
 #   .\publish.ps1                                           publish everything whose version is higher than online
 #   .\publish.ps1 -Remove coffee-timer                      take a pill off the list (people who have it keep it)
 #   .\publish.ps1 -LocalFolder C:\somewhere                 write the files there instead, to try it out
+#
+# The users read what is new and what is fixed in src\hub\changes.json or in the changes.json of the pill. A version that says
+# nothing there is not built. The one sentence with the version, "notes", stands on the small card.
 #
 # Step by step: write  "share": 10  or  "early": true  beside the version in version.json or widget.json, and the new version
 # goes to 10 of 100 installations, or only to those who want previews. Then, without building anything:
@@ -12,7 +16,7 @@
 #   .\publish.ps1 -Pause hub                                offer it to nobody, at once. Who has it keeps it
 #   .\publish.ps1 -Resume hub                               go on where it was
 #   .\publish.ps1 -State                                    who is offered what
-param([string]$Id, [string]$Version, [string]$Notes, [string]$Remove, [string]$LocalFolder, [string]$Reach, [ValidateRange(0, 100)][int]$Share = -1, [string]$Pause, [string]$Resume, [switch]$State)
+param([string]$Id, [string]$Version, [string]$Notes, [string[]]$New, [string[]]$Fixed, [string]$Remove, [string]$LocalFolder, [string]$Reach, [ValidateRange(0, 100)][int]$Share = -1, [string]$Pause, [string]$Resume, [switch]$State)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $utf8 = New-Object Text.UTF8Encoding $false
@@ -24,10 +28,16 @@ function Read-Json([string]$file) { [IO.File]::ReadAllText($file) | ConvertFrom-
 function Get-Number([string]$v) { $n = $null; if ([version]::TryParse($v, [ref]$n)) { New-Object version $n.Major, $n.Minor, ([math]::Max(0, $n.Build)) } }
 function Get-Sha([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
 
+# what this version and some before it brought: somebody may have missed a few
+function Get-Changes([string]$folder, [string]$version) {
+    @((Read-Json "$folder\changes.json").changes | Where-Object { (Get-Number $_.version) -le (Get-Number $version) } | Sort-Object { Get-Number $_.version } -Descending | Select-Object -First 8)
+}
+
 # Tells whether the source has changed since it was published. The programs cannot tell: each build differs a little.
 function Get-SourceSha([string[]]$places) {
     $lines = foreach ($f in $places | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File } | Sort-Object FullName) {
-        # the version and the notes are not a change in themselves
+        # the version and what is said about it are not a change in themselves
+        if ($f.Name -eq 'changes.json') { continue }
         if ($f.Name -in 'widget.json', 'version.json') { (([IO.File]::ReadAllText($f.FullName) -replace '"(version|notes)"\s*:\s*"(\\.|[^"\\])*"\s*,?', '' -replace '"(share|early)"\s*:\s*\w+\s*,?', '') -replace '\s+', '') }
         else { "$($f.Name) $(Get-Sha $f.FullName)" }
     }
@@ -69,11 +79,11 @@ function gh-do { & gh @args; if ($LASTEXITCODE -ne 0) { throw "GitHub refused: g
 if ($Id) {
     $file = if ($Id -eq 'hub') { "$here\src\hub\version.json" } else { "$here\src\pills\$Id\widget.json" }
     if (-not (Test-Path $file)) { throw "There is no pill '$Id'. The pills are: $((Get-ChildItem "$here\src\pills" -Directory).Name -join ', '), and hub." }
-    $new = Get-Number $Version
-    if (-not $new) { throw 'Say the new version too, for example:  .\publish.ps1 pulse 1.3.0 "What is new"' }
+    $number = Get-Number $Version
+    if (-not $number) { throw 'Say the new version too, for example:  .\publish.ps1 pulse 1.3.0 "What is new"' }
     $text = [IO.File]::ReadAllText($file)
     $old = Get-Number (Read-Json $file).version
-    if ($new -lt $old) { throw "$Id is already at $old. The new version has to be higher." }
+    if ($number -lt $old) { throw "$Id is already at $old. The new version has to be higher." }
     # only these two values change; the rest of the file keeps its layout
     $q = (ConvertTo-Json $Notes -Compress)
     $text = [regex]::Replace($text, ',?\s*"notes"\s*:\s*"(\\.|[^"\\])*"', '', 'None')
@@ -81,11 +91,26 @@ if ($Id) {
     [void]($text | ConvertFrom-Json) # still sound?
     [IO.File]::WriteAllText($file, $text, $utf8)
 
+    # what the users read; an entry that is there already stays as it was written
+    $list = Join-Path (Split-Path $file) 'changes.json'
+    if (-not (Test-Path $list)) { [IO.File]::WriteAllText($list, "{ `"changes`": [`n] }`n", $utf8) }
+    if (-not @((Read-Json $list).changes | Where-Object { $_.version -eq $Version })) {
+        if (-not $New -and -not $Fixed) { $New = @($Notes | Where-Object { $_ }) }
+        $entry = "  { `"version`": `"$Version`", `"day`": `"$(Get-Date -Format 'yyyy-MM-dd')`""
+        foreach ($part in @('new', $New), @('fixed', $Fixed)) { if ($part[1]) { $entry += ",`n    `"$($part[0])`": [`n$(@($part[1] | ForEach-Object { '      ' + (ConvertTo-Json $_ -Compress) }) -join ",`n") ]" } }
+        $text = [IO.File]::ReadAllText($list)
+        $first = [regex]::Match($text, '"changes"\s*:\s*\[').Index + [regex]::Match($text, '"changes"\s*:\s*\[').Length
+        $rest = $text.Substring($first).TrimStart()
+        $text = $text.Substring(0, $first) + "`n$entry }" + $(if ($rest.StartsWith(']')) { "`n" } else { ",`n  " }) + $rest
+        [void]($text | ConvertFrom-Json)
+        [IO.File]::WriteAllText($list, $text, $utf8)
+    }
+
     # a version that is also written in the source goes along
     if ($Id -ne 'hub') {
         foreach ($c in Get-ChildItem "$here\src\pills\$Id" -Filter *.cs -Recurse) {
             $code = [IO.File]::ReadAllText($c.FullName)
-            $four = '{0}.{1}.{2}.0' -f $new.Major, $new.Minor, $new.Build
+            $four = '{0}.{1}.{2}.0' -f $number.Major, $number.Minor, $number.Build
             $with = [regex]::Replace($code, '(assembly:\s*Assembly(?:File)?Version\(")[^"]*("\))', "`${1}$four`$2")
             if ($with -ne $code) {
                 $bom = [IO.File]::ReadAllBytes($c.FullName)[0] -eq 0xEF
@@ -187,6 +212,7 @@ try {
         $mark = Get-SourceSha $places
         $before = Get-Newest $info.id
         if ($before -and (Get-Number $info.version) -le (Get-Number $before.version)) {
+            Set-Field $before 'changes' @(Get-Changes $w.FullName $before.version) # for those who have it from before the lists came
             if ($before.source -ne $mark) { Write-Warning "$($info.name) was changed, but its version is still $($info.version), so it is not published. Publish it with:  .\publish.ps1 $($info.id) <new version> `"What is new`"" }
             continue
         }
@@ -194,7 +220,7 @@ try {
         $package = "$here\dist\packages\$file"
         Copy-Item $package $out
         $upload += $file
-        $offer = [ordered]@{ id = $info.id; name = $info.name; description = $info.description; version = $info.version; url = $file; sha256 = Get-Sha $package; size = (Get-Item $package).Length; notes = "$($info.notes)"; source = $mark }
+        $offer = [ordered]@{ id = $info.id; name = $info.name; description = $info.description; version = $info.version; url = $file; sha256 = Get-Sha $package; size = (Get-Item $package).Length; notes = "$($info.notes)"; changes = @(Get-Changes "$($w.FullName)" $info.version); source = $mark }
         if ($info.minHub) { $offer.minHub = $info.minHub }
         if ($info.icon) { $offer.icon = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$($w.FullName)\$($info.icon)")) }
         Add-Offer $info.id $offer $info
@@ -210,7 +236,7 @@ try {
         # the installer only changes together with the hub: Windows trusts a file more the longer people have downloaded it
         Copy-Item "$here\dist\PillHub-Setup.exe" $out
         $upload += $file, 'PillHub-Setup.exe'
-        $hub = [ordered]@{ version = $own.version; url = $file; sha256 = Get-Sha "$out\$file"; size = (Get-Item "$out\$file").Length; notes = "$($own.notes)"; source = $mark }
+        $hub = [ordered]@{ version = $own.version; url = $file; sha256 = Get-Sha "$out\$file"; size = (Get-Item "$out\$file").Length; notes = "$($own.notes)"; changes = @(Get-Changes "$here\src\hub" $own.version); source = $mark }
         Add-Offer 'hub' $hub $own
         $news += "  Pill Hub $($own.version), for $(Get-Who $hub)"
     }

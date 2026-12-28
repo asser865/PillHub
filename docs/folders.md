@@ -12,7 +12,8 @@ src                  everything that goes to the user
     guide            the guide for new users
     updates          looking for updates, installing them, going back when one fails
     install          installing and removing Pill Hub
-    version.json     the version of Pill Hub and what is new
+    version.json     the version of Pill Hub and one sentence about it
+    changes.json     what is new and fixed in each version, as the users read it
   installer          the start of PillHub-Setup.exe
   pills              the pills, one folder each
     interlude        pauses or lowers the music
@@ -56,6 +57,7 @@ These appear while you work and are never in git: `dist` (what `build.ps1` made)
 | File | What it is |
 | --- | --- |
 | `widget.json` | What the hub shows: name, version, settings, how it works |
+| `changes.json` | What is new and fixed in each version, as the users read it |
 | `build.json` | How it is built, and which shared code it takes |
 | `*.cs` | The code. Folders inside are built too |
 | `icon.png`, `preview.png` | Its pictures in the hub |

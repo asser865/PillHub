@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")] // the hub reads its own version here
 static partial class WindowTest
 {
     const BindingFlags All = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -498,7 +499,7 @@ static partial class WindowTest
         hub.Find("phonesend").Problem = "Its program file is missing. Your antivirus may have removed it.";
         list.SelectedIndex = 0; w.Refresh(); Fits(w, "a copy outside"); keep("hub-outside.png");
         list.SelectedIndex = 3; w.Refresh(); Fits(w, "a fault"); keep("hub-problem.png");
-        list.SelectedIndex = 4; w.Refresh(); Fits(w, "an update"); True(new List<TextBlock>(Find<TextBlock>((Visual)Get(w, "page"))).Exists(delegate(TextBlock t) { return t.Text == "Version 91.0.0 is ready"; }), "the page of a pill tells of its update"); keep("hub-update.png");
+        list.SelectedIndex = 4; w.Refresh(); Fits(w, "an update"); True(new List<TextBlock>(Find<TextBlock>((Visual)Get(w, "page"))).Exists(delegate(TextBlock t) { return t.Text == "PulsePill 91.0.0 is ready"; }), "the page of a pill tells of its update"); keep("hub-update.png");
         Open(w, "Hub"); Fits(w, "updates"); keep("hub-updates.png");
         Open(w, "All"); Fits(w, "a new pill"); True(new List<TextBlock>(Find<TextBlock>((Visual)Get(w, "page"))).Exists(delegate(TextBlock t) { return t.Text == "Coffee timer"; }), "a new pill is on the page of all pills"); keep("hub-new.png");
         typeof(HubWindow).GetMethod("AskToMoveIn", All).Invoke(w, new object[] { hub.Find("interlude") }); keep("hub-question.png");
@@ -522,6 +523,12 @@ static partial class WindowTest
         return null;
     }
 
+    static List<Change> Brought(string version)
+    {
+        return new List<Change> { new Change { Version = new Version(version), New = new List<string> { "The ping beside the speed, also on the pill itself when there is room for it on your taskbar", "Limits for one evening", "A quieter pill while you play", "A sound of your own for the prayer reminder" },
+            Fixed = new List<string> { "The numbers jumped when a cable was pulled", "A limit could be passed twice in one day", "The list of apps was empty after sleep" } } };
+    }
+
     // Everything the page Updates can have to say, at every width.
     static void Updating(HubWindow w, Hub hub, string folder)
     {
@@ -537,7 +544,7 @@ static partial class WindowTest
         Action two = delegate
         {
             hub.Checked = time;
-            hub.Offers = new List<Offer> { new Offer { Id = "netspeed", Share = 100, Version = new Version(91, 0, 0), Notes = "Shows the ping, and is quieter while you play." }, new Offer { Id = "pulse", Share = 100, Version = new Version(91, 0, 0), Notes = "" } };
+            hub.Offers = new List<Offer> { new Offer { Id = "netspeed", Share = 100, Version = new Version(91, 0, 0), Notes = "Shows the ping, and is quieter while you play.", Changes = Brought("91.0.0") }, new Offer { Id = "pulse", Share = 100, Version = new Version(91, 0, 0), Notes = "" } };
             own.SetValue(hub, new List<Offer> { new Offer { Id = "hub", Share = 100, Version = new Version(91, 0, 0), Notes = "Round corners, and pills that are dragged in the window." } });
         };
         // name, what is so, words that have to be there, buttons that have to be there
@@ -547,11 +554,12 @@ static partial class WindowTest
             Tuple.Create("looking", new Action(delegate { hub.Checking = true; }), new[] { "Looking for updates" }, new[] { "Looking" }),
             Tuple.Create("none", new Action(delegate { hub.Checked = time; }), new[] { "Everything is up to date" }, new[] { "Check now" }),
             Tuple.Create("offline", new Action(delegate { hub.Checked = time; hub.CheckProblem = "Could not reach the update page. Check your internet connection."; }), new[] { "Could not reach the update page. Check your internet connection." }, new[] { "Try again" }),
-            Tuple.Create("ready", two, new[] { "3 updates are ready", "Pill Hub 91.0.0", "PulsePill 91.0.0" }, new[] { "Update all", "Update PulsePill", "Update Pill Hub" }),
+            Tuple.Create("ready", two, new[] { "3 updates are ready", "Pill Hub 91.0.0", "PulsePill 91.0.0", "New", "Fixed", "Limits for one evening", "The numbers jumped when a cable was pulled" }, new[] { "Update all", "Update PulsePill", "Update Pill Hub" }),
             Tuple.Create("working", new Action(delegate { two(); net.Busy = "Updating, 34%"; net.Percent = 34; hub.Unfinished = "netspeed,pulse,hub"; }), new[] { "34%", "Waiting" }, new[] { "Updating" }),
             Tuple.Create("installing", new Action(delegate { two(); net.Busy = "Updating, 100%"; net.Percent = 100; hub.HubUpdating = true; hub.HubPercent = 61; hub.Unfinished = "netspeed,hub"; }), new[] { "Installing", "61%" }, new[] { "Update PulsePill" }),
             Tuple.Create("failed", new Action(delegate { two(); net.NotUpdated = true; net.Problem = "The download failed. Check your internet connection and try again."; hub.HubProblem = "The download is damaged, so nothing was changed. Try again later."; }), new[] { "Not updated", "The download failed. Check your internet connection and try again.", "The download is damaged, so nothing was changed. Try again later." }, new[] { "Update all", "Try again" }),
             Tuple.Create("done", new Action(delegate { hub.Checked = time; hub.Done.Add(new NewsItem { Name = "NetSpeedPill 91.0.0", Notes = "Shows the ping, and is quieter while you play." }); hub.Done.Add(new NewsItem { Name = "Pill Hub 91.0.0" }); }), new[] { "Everything is up to date", "Just updated", "Pill Hub 91.0.0", "Your settings are as before." }, new[] { "Check now" }),
+            Tuple.Create("done-new", new Action(delegate { hub.Checked = time; hub.Done.Add(NewsItem.Make("hub", "Pill Hub", new Version(1, 5, 2), new Version(1, 6, 0), Hub.Changes, null)); hub.Done.Add(NewsItem.Make("netspeed", "NetSpeedPill", new Version(1, 0, 0), new Version(91, 0, 0), Brought("91.0.0"), null)); }), new[] { "Just updated", "Pill Hub 1.6.0", "New", "Fixed", "Limits for one evening", "2 more under \"What is new\"" }, new string[0]),
             Tuple.Create("put-back", new Action(delegate { hub.Checked = time; hub.HubProblem = "The new Pill Hub does not run on this PC, so the version you had is back."; }), new[] { "The new Pill Hub does not run on this PC, so the version you had is back.", "Everything is up to date" }, new[] { "Report a problem" })
         };
         Look.Asked = true;
@@ -570,6 +578,26 @@ static partial class WindowTest
                 if (folder != null && (width == 780 || width == 1120)) Save(w, Path.Combine(folder, "updates " + state.Item1 + " " + width + ".png"));
             }
         }
+        // the page What is new: what waits, then everything that is here
+        foreach (double width in Widths)
+        {
+            w.Width = width; w.Height = width == Widths[0] ? w.MinHeight : 900;
+            foreach (bool waits in new[] { false, true })
+            {
+                nothing(); if (waits) two();
+                Open(w, "Hub"); OpenTab(w, "What is new"); w.Refresh();
+                string where = "what is new at " + width + (waits ? ", with updates" : "");
+                Fits(w, where);
+                var words = Words(w);
+                foreach (var need in new[] { "Pill Hub", "Net speed and Prayer times", "PulsePill", "PhoneSend", "Interlude", "1.6.0", "28 December 2026", "New", "Fixed" }) True(words.Contains(need), where + ": it says " + need);
+                True(words.Contains("Ready to install") == waits && words.Contains("NetSpeedPill 91.0.0") == waits && Pressable(w, "Go to Updates") != null == waits, where + ": what waits is there only when something waits");
+                True(!words.Exists(s => s.StartsWith("1.7.0")) || Hub.Version >= new Version(1, 7, 0), where + ": nothing that is still to come");
+                if (folder != null && (width == 780 || width == 1120)) Save(w, Path.Combine(folder, "news " + (waits ? "waits " : "") + width + ".png"));
+            }
+        }
+        Press(Pressable(w, "Go to Updates"));
+        True(Words(w).Contains("3 updates are ready"), "and its button leads to them");
+        nothing(); w.ShowUpdates();
         if (folder != null) { Look.Asked = false; foreach (int i in new[] { 5, 7 }) { w.Width = 1120; nothing(); states[i].Item2(); w.Refresh(); Save(w, Path.Combine(folder, "updates " + states[i].Item1 + " light.png")); } }
 
         // while an update is on its way the line stays, so that nothing jumps and the keyboard stays where it is

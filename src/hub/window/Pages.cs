@@ -94,7 +94,7 @@ partial class HubWindow
         else if (w.Busy == null && w.Running && window != null && window.NoRoom)
             Banner(true, "There is no room for it on the taskbar", "It comes back by itself when there is. Close an app, or switch off another pill.", null, null);
         if (update != null)
-            Banner(false, "Version " + update.Version + " is ready", update.Notes.Length > 0 ? update.Notes : "You have " + w.M.Version + ".", w.Busy ?? "Update", delegate { Flush(); hub.Update(w); }).IsEnabled = w.Busy == null;
+            Banner(false, w.M.Name + " " + update.Version + " is ready", update.Notes.Length > 0 ? update.Notes : "You have " + w.M.Version + ".", w.Busy ?? "Update", delegate { Flush(); hub.Update(w); }).IsEnabled = w.Busy == null;
     }
 
     // ---- the left side ----
@@ -288,6 +288,7 @@ partial class HubWindow
         }
         int updates = hub.Updates().Count + (hub.HubUpdate == null ? 0 : 1);
         var pages = new List<Tab> { new Tab { Name = "Updates", Sign = "\uE896", Note = updates == 0 ? null : "" + updates } };
+        pages.Add(new Tab { Name = NewsTab, Sign = "\uE781" });
         if (hub.Looks().Count > 0) pages.Add(new Tab { Name = LookTab, Sign = "\uE790" });
         pages.Add(new Tab { Name = "This PC", Sign = "\uE7F8" });
         pages.Add(new Tab { Name = "Help", Sign = "\uE897" });
@@ -833,6 +834,7 @@ partial class HubWindow
     void HubPage()
     {
         if (tab == "Updates") UpdatesPage();
+        else if (tab == NewsTab) NewsPage();
         else if (tab == LookTab) LookPage();
         else if (tab == "This PC") PcPage();
         else HelpPage();

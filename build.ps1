@@ -42,6 +42,15 @@ function Add-LightConfig([string]$exe) {
     if (-not (Test-Path -LiteralPath $file)) { Set-Content -LiteralPath $file -Encoding UTF8 -Value '<?xml version="1.0"?><configuration><runtime><gcConcurrent enabled="false"/></runtime></configuration>' }
 }
 
+# What the versions brought, for the user: changes.json beside the source. No version goes out without saying what is new or fixed.
+function Read-Changes([string]$folder, [string]$version) {
+    $file = "$folder\changes.json"
+    $all = if (Test-Path -LiteralPath $file) { @((Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).changes | ForEach-Object { $_ }) } else { @() }
+    $now = @($all | Where-Object { $_.version -eq $version -and @($_.new) + @($_.fixed) -match '\S' })
+    if ($now.Count -ne 1) { throw "$file does not say what is new or fixed in $version. Write it there first; the users read it with the update." }
+    return @($all | Where-Object { [version]$_.version -le [version]$version }) # one that is still to come stays here
+}
+
 function New-Zip([string]$folder, [string]$zip) {
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
     $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
@@ -99,6 +108,7 @@ function Build-Widget([string]$source, [string]$target) {
     $take = @($take) + "$($info.exe).config" | Select-Object -Unique
     # the finished widget.json also lists what belongs to the package, so that an update knows what to take away
     $files = @('widget.json', $info.exe) + $take
+    $info | Add-Member -NotePropertyName changes -NotePropertyValue @(Read-Changes $source $info.version) -Force
     $info | Add-Member -NotePropertyName files -NotePropertyValue $files -Force
     [IO.File]::WriteAllText("$target\widget.json", ($info | ConvertTo-Json -Depth 8 -Compress), (New-Object Text.UTF8Encoding $false))
     return $info
@@ -124,9 +134,10 @@ if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 $app = Join-Path $dist 'PillHub'
 New-Item -ItemType Directory "$app\widgets" -Force | Out-Null
 $version = (Get-Content "$src\hub\version.json" -Raw | ConvertFrom-Json).version
+[void](Read-Changes "$src\hub" $version)
 Write-Host 'Building'
 $work = New-Item -ItemType Directory (Join-Path $dist 'work')
-$o = @("/out:$app\PillHub.exe", "/win32icon:$src\hub\hub.ico", "/resource:$src\hub\hub.ico,hub.ico", "/resource:$src\hub\window\Theme.xaml,Theme.xaml", "/win32manifest:$src\hub\app.manifest")
+$o = @("/out:$app\PillHub.exe", "/win32icon:$src\hub\hub.ico", "/resource:$src\hub\hub.ico,hub.ico", "/resource:$src\hub\window\Theme.xaml,Theme.xaml", "/resource:$src\hub\changes.json,changes.json", "/win32manifest:$src\hub\app.manifest")
 foreach ($r in 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll') { $o += "/r:$fw\$r" }
 foreach ($c in Get-ChildItem "$src\hub" -Filter *.cs -Recurse) { $o += $c.FullName }
 $o += "$src\shared\common\BarMenu.cs", "$src\shared\common\SafeFile.cs", "$src\shared\common\Journal.cs", "/r:$fw\Accessibility.dll"

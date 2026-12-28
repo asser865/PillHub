@@ -1,0 +1,24 @@
+{ "changes": [
+  { "version": "2.6.0", "day": "2026-12-28",
+    "new": [
+      "\"Move to taskbar\" in the right-click menu takes it out of a stack",
+      "A blue frame shows where it will lie while you drag it" ],
+    "fixed": [
+      "It no longer stays stuck in its stack when you drag it out",
+      "It no longer disappears on Windows 11 while Search or Start is open",
+      "It no longer disappears behind the taskbar on Windows 11" ] },
+  { "version": "2.5.2", "day": "2026-12-27",
+    "new": [
+      "Setting it up is explained step by step",
+      "A dot is green when it is ready and orange when it is offline",
+      "Pills share one place when the taskbar is full" ],
+    "fixed": [
+      "A right-click opens its own menu, no longer the one of the taskbar",
+      "On a keyboard where Ctrl+Alt+C types a letter, it sends nothing" ] },
+  { "version": "2.2.1", "day": "2026-12-26",
+    "fixed": [
+      "Text has no dark edges any more on a dark taskbar" ] },
+  { "version": "2.2.0", "day": "2026-12-26",
+    "new": [
+      "Settings for its shortcut, its notices and its pill" ] }
+] }
