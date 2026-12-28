@@ -75,6 +75,16 @@ static partial class StackTest
     }
 
     static void All() { foreach (var p in pills) p.Find(); Pump(150); }
+    // Looked for at once and until it is so: what comes only for a moment would be over after a fixed wait on a busy PC.
+    static bool Soon(Func<bool> so, int most = 4000)
+    {
+        for (var time = Stopwatch.StartNew(); !so(); Pump(15))
+        {
+            if (time.ElapsedMilliseconds > most) return false;
+            foreach (var p in pills) p.Find();
+        }
+        return true;
+    }
     static void Wide(int width) { BarApi.SetWindowPos(tray, IntPtr.Zero, 0, Top, width, High, 0x0004 | 0x0010); All(); }
     static int Seen() { int n = 0; foreach (var p in pills) if (!p.Gone && !p.Place.NoRoom) n++; return n; }
     static Pill Front() { return pills.Find(delegate(Pill p) { return !p.Gone && p.Place.Sharing > 1 && !p.Place.Behind; }); }
@@ -262,21 +272,22 @@ static partial class StackTest
         front = Front(); back = Other();
 
         // ---- news ----
-        back.Place.News(); Pump(300); All();
-        True(Front() == back, "news comes forward");
-        Pump(1400); All();
-        True(Front() == front, "and goes back after its time");
+        back.Place.News();
+        True(Soon(delegate { return Front() == back; }), "news comes forward");
+        True(Soon(delegate { return Front() == front; }), "and goes back after its time");
+        All();
         front.Panel = true; Pump(400); // the panel of the one in front is open
         back.Place.News(); Pump(500); All();
         True(Front() == front, "while a panel is open, news waits");
-        front.Panel = false; Pump(900); All();
-        True(Front() == back, "and comes when it is closed");
-        Pump(1400); All();
-        True(Front() == front, "then goes back");
+        front.Panel = false;
+        True(Soon(delegate { return Front() == back; }), "and comes when it is closed");
+        True(Soon(delegate { return Front() == front; }), "then goes back");
+        All();
         back.Place.SetQuiet(true); back.Place.News(); Pump(500); All();
         True(Front() == front, "a quiet pill does not come by itself");
         back.Place.SetQuiet(false);
-        back.Place.News(); Pump(300);
+        back.Place.News();
+        True(Soon(delegate { return Front() == back; }), "news of one that is not quiet any more comes");
         back.Place.Flip(1); Pump(300); All(); // the user chooses while news is in front
         var chosen = Front();
         Pump(1400); All();
@@ -285,8 +296,7 @@ static partial class StackTest
 
         // ---- the card ----
         Call(front.Place, "OpenCard"); // the pointer of the test is elsewhere, so it soon goes again: on a busy PC before a fixed wait is over
-        for (int i = 0; i < 20 && !(Shows(front.Place, "face") && Shows(back.Place, "face")); i++) Pump(10);
-        True(Shows(front.Place, "card") && Shows(front.Place, "face") && Shows(back.Place, "face"), "the card shows all of the place");
+        True(Soon(delegate { return Shows(front.Place, "card") && Shows(front.Place, "face") && Shows(back.Place, "face"); }), "the card shows all of the place");
         var real_pointer = BarPlace.Pointer;
         Func<Rectangle> area = delegate { return (Rectangle)typeof(BarPlace).GetField("cardArea", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(front.Place); };
         if (args.Length > 0)
