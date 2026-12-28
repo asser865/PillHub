@@ -287,23 +287,29 @@ static partial class StackTest
         Call(front.Place, "OpenCard"); // the pointer of the test is elsewhere, so it soon goes again: on a busy PC before a fixed wait is over
         for (int i = 0; i < 20 && !(Shows(front.Place, "face") && Shows(back.Place, "face")); i++) Pump(10);
         True(Shows(front.Place, "card") && Shows(front.Place, "face") && Shows(back.Place, "face"), "the card shows all of the place");
+        var real_pointer = BarPlace.Pointer;
+        Func<Rectangle> area = delegate { return (Rectangle)typeof(BarPlace).GetField("cardArea", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(front.Place); };
         if (args.Length > 0)
             foreach (bool bright in new[] { false, true })
             {
                 Call(front.Place, "CloseFaces", false);
                 light = bright;
                 front.Find(); // the dots in the colour of this bar
-                Call(front.Place, "OpenCard"); Pump(100);
+                Call(front.Place, "OpenCard");
+                var there = area();
+                BarPlace.Pointer = delegate { return new BarApi.Spot { X = there.X + 2, Y = there.Y + 2 }; }; // on its edge, so that it stays on a busy PC as well
+                Pump(100);
                 using (var picture = Picture(front, bright)) picture.Save(System.IO.Path.Combine(args[0], bright ? "stack-card-light.png" : "stack-card.png"));
                 light = false;
+                BarPlace.Pointer = real_pointer;
             }
         Pump(900);
         True(!Shows(front.Place, "card") && !Shows(back.Place, "face"), "it goes when the pointer is not on it");
-        Call(front.Place, "OpenCard"); Pump(100);
-        var face = Get<BarPart>(back.Place, "face");
-        var on = (Rectangle)typeof(BarPlace).GetField("cardArea", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(front.Place);
-        var real_pointer = BarPlace.Pointer;
+        Call(front.Place, "OpenCard");
+        var on = area();
         BarPlace.Pointer = delegate { return new BarApi.Spot { X = on.X + 12, Y = on.Y + 12 }; };
+        Pump(100);
+        var face = Get<BarPart>(back.Place, "face");
         if (face != null) face.Click();
         Pump(200); All();
         True(Front() == back, "a click on one in the card brings it forward");

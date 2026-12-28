@@ -571,6 +571,7 @@ static partial class WindowTest
         Click("Do it for me"); Done1(4, "Each has its own place again"); Click("Next");
         AtStep(5, "Make it yours");
         Click("Do it for me"); Done1(5, "That is your pill now");
+        Until(delegate { Worked(); return Of("U") != null && Of("N") != null; }, "a program that got another look is back");
         Of("U").Home = 9; Of("N").Locked = true; Stand.Write();
         Toggle2("P");
         Until(delegate { Worked(); return Of("P") == null; }, "one is switched off as well");
