@@ -6,7 +6,7 @@
 #   .\publish.ps1 -Remove coffee-timer                      take a pill off the list (people who have it keep it)
 #   .\publish.ps1 -LocalFolder C:\somewhere                 write the files there instead, to try it out
 #
-# Step by step: write  "share": 10  or  "preview": true  beside the version in version.json or widget.json, and the new version
+# Step by step: write  "share": 10  or  "early": true  beside the version in version.json or widget.json, and the new version
 # goes to 10 of 100 installations, or only to those who want previews. Then, without building anything:
 #   .\publish.ps1 -Reach hub -Share 50                      now to 50 of 100. With 100 it is the version for everybody
 #   .\publish.ps1 -Pause hub                                offer it to nobody, at once. Who has it keeps it
@@ -28,7 +28,7 @@ function Get-Sha([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SH
 function Get-SourceSha([string[]]$places) {
     $lines = foreach ($f in $places | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File } | Sort-Object FullName) {
         # the version and the notes are not a change in themselves
-        if ($f.Name -in 'widget.json', 'version.json') { (([IO.File]::ReadAllText($f.FullName) -replace '"(version|notes)"\s*:\s*"(\\.|[^"\\])*"\s*,?', '' -replace '"(share|preview)"\s*:\s*\w+\s*,?', '') -replace '\s+', '') }
+        if ($f.Name -in 'widget.json', 'version.json') { (([IO.File]::ReadAllText($f.FullName) -replace '"(version|notes)"\s*:\s*"(\\.|[^"\\])*"\s*,?', '' -replace '"(share|early)"\s*:\s*\w+\s*,?', '') -replace '\s+', '') }
         else { "$($f.Name) $(Get-Sha $f.FullName)" }
     }
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -172,7 +172,7 @@ try {
     }
     function Add-Offer([string]$id, $offer, $info) {
         if ($null -ne $info.share -and $info.share -lt 100) { $offer.share = [int]$info.share }
-        if ($info.preview) { $offer.preview = $true }
+        if ($info.early -eq $true) { $offer.preview = $true } # "preview" in widget.json is the picture of the pill
         if ($null -ne $offer.share -or $offer.preview) { Set-Entry $next $id $offer }
         else { Set-Entry $all $id $offer; Set-Entry $next $id $null }
     }

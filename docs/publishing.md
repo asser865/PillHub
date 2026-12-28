@@ -21,7 +21,7 @@ That is all. [GitHub builds, tests and publishes it](../.github/workflows/publis
 Write one of these beside the version in `version.json` or `widget.json`, and the new version does not go to everyone:
 
 - `"share": 10` offers it to 10 of 100 installations. Each installation decides by itself, with a number that never leaves the PC, and the next version starts with others.
-- `"preview": true` offers it only to people who switched on "Preview versions" under Settings, Updates.
+- `"early": true` offers it only to people who switched on "Preview versions" under Settings, Updates.
 
 Then, without a new build:
 
