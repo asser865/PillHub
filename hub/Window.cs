@@ -147,6 +147,8 @@ partial class HubWindow : Window
             ScrollViewer.SetHorizontalScrollBarVisibility(one, ScrollBarVisibility.Disabled);
             ScrollViewer.SetVerticalScrollBarVisibility(one, ScrollBarVisibility.Disabled);
         }
+        // only the lines: the frame of Windows takes two more, which Fold does not count (seen at 100% scaling)
+        tabs.Template = new ControlTemplate(typeof(ListBox)) { VisualTree = new FrameworkElementFactory(typeof(ItemsPresenter)) };
         list.ItemsPanel = Across();
         AutomationProperties.SetName(list, "Pills on the taskbar");
         AutomationProperties.SetName(tabs, "Pages");

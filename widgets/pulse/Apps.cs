@@ -82,7 +82,11 @@ sealed class AppLoads : IDisposable
         Rank(all);
         Others = Math.Max(0, all.Count - Shown);
         Top = all.GetRange(0, Math.Min(Shown, all.Count));
-        foreach (var app in Top) Describe(app);
+        foreach (var app in Top)
+        {
+            if (Kind == Processor) app.Value = Math.Min(100, app.Value); // on a very busy PC the counter of Windows can say a little more
+            Describe(app);
+        }
     }
 
     // everything a counter knows: the name of each of its parts, and the value; null when Windows does not say

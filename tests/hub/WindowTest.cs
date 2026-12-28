@@ -1189,6 +1189,13 @@ static partial class WindowTest
             True(Math.Abs(w.ActualWidth - width) < 2, "the window is really " + width + " wide: " + w.ActualWidth);
             Each(w, list, delegate(string name) { Fits(w, name + " at " + width); });
         }
+        // at every height the pages at the left take what is there, and not a pixel more
+        w.Width = 1120;
+        for (int pill = 0; pill < list.Items.Count; pill++)
+        {
+            w.Height = 700; list.SelectedIndex = pill; w.Refresh();
+            for (int high = 680; high <= 780; high++) { w.Height = high; w.UpdateLayout(); Side(w, "pill " + pill + " in a window " + high + " high"); }
+        }
         bool show = a.Length > 1 && Environment.GetEnvironmentVariable("PILL_SHOW") == "1";
         States(w, hub, list, show ? a[1] : null);
         Updating(w, hub, show ? a[1] : null);

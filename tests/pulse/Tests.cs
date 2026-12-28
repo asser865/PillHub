@@ -273,7 +273,7 @@ static class PulseTests
                     if (kind == 0) True(loads.Top.Count > 0, "somebody uses the processor"); // on a quiet PC they may be fewer than five
                     if (kind == 1) Same(AppLoads.Shown, loads.Top.Count, "the list is full");
                     for (int i = 1; i < loads.Top.Count; i++) True(loads.Top[i - 1].Weight >= loads.Top[i].Weight, "the largest is first");
-                    foreach (var app in loads.Top) True(app.Title.Length > 0 && app.Value > 0 && (kind == 1 || app.Value <= 100), "each has a name and a value that can be");
+                    foreach (var app in loads.Top) True(app.Title.Length > 0 && app.Value > 0 && (kind == 1 || app.Value <= 100), "each has a name and a value that can be: " + app.Name + " is " + app.Title + ", " + app.Value);
                     int pictures = loads.Top.FindAll(delegate(AppLoad a) { return a.Icon != null || a.Glyph != null; }).Count;
                     Console.WriteLine("      " + new[] { "processor", "memory", "graphics" }[kind] + ": opened in " + open.ElapsedMilliseconds + " ms, a look takes " + most.ToString("0") + " ms, " + pictures + " of " + loads.Top.Count + " with a picture, " + loads.Others + " others");
                 }

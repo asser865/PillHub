@@ -451,7 +451,9 @@ static partial class StackTest
         OnBar.Pretend = kept;
     }
 
-    static void Home(RealPill r, int home, int stack, int turn) { r.Place.TaskbarHome = home; r.Place.Stack = stack; r.Place.Turn = turn; }
+    // A home is a part of the screen, and the hub knows it in whole pixels: so it is one that lies on a pixel, on any screen.
+    static int OnPixel(int home) { double wide = BarApi.GetSystemMetrics(0); return home < 0 ? home : (int)Math.Round(Math.Round(home * wide / 100000) * 100000 / wide); }
+    static void Home(RealPill r, int home, int stack, int turn) { r.Place.TaskbarHome = OnPixel(home); r.Place.Stack = stack; r.Place.Turn = turn; }
 
     static OnBar Told(IntPtr window) // what the hub reads of it
     {
