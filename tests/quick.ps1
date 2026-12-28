@@ -1,6 +1,6 @@
 # The tests that make no hidden desktop and send no mouse or key messages to other programs, so an antivirus has little to be
 # suspicious of. Most only calculate and draw. One opens the hub's window, off the screen, and "Safety" starts and ends copies
-# of itself in place of pills. Build with .\build.ps1 first (or -NoSetup). Takes about two minutes.   .\tests\quick.ps1 [folder for the pictures]
+# of itself in place of pills. Build with .\build.ps1 first (or -NoSetup). Takes a few minutes.   .\tests\quick.ps1 [folder for the pictures]
 # One test, many times side by side, for a fault that comes only now and then:   .\tests\quick.ps1 -Only Settings -Times 8
 # To see that a test fails without a piece of the program: take that piece out of a copy of this folder.   .\tests\quick.ps1 -Only Guide -Program folder
 param([string]$Pictures, [string[]]$Only, [int]$Times = 1, [int]$Seconds = 90, [string]$Program)
@@ -71,8 +71,13 @@ $tests = @(
     @{ Name = 'Card'; From = @("$PSScriptRoot\hub\CardTest.cs", '/main:CardTest') + $hub; With = $work; Picture = '' }
 )
 if ($Only) { $tests = @($tests | Where-Object Name -in $Only); if (-not $tests) { throw "There is no test called $($Only -join ', ')." } }
-# all are built side by side, then all run side by side
+# Side by side, but only a few more than the PC has processors: many checks wait for something, and a PC that is too busy is late.
 function Run-All($what) {
+    $each = [Math]::Max(4, [Environment]::ProcessorCount + 2)
+    $what = @($what)
+    for ($i = 0; $i -lt $what.Count; $i += $each) { Run-Some $what[$i..([Math]::Min($i + $each, $what.Count) - 1)] }
+}
+function Run-Some($what) {
     foreach ($w in $what) {
         $with = @{ RedirectStandardOutput = "$work\$($w.Name).txt"; RedirectStandardError = "$work\$($w.Name).err" }
         if ($w.Args) { $with.ArgumentList = $w.Args }

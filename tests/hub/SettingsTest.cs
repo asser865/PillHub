@@ -87,13 +87,13 @@ static class SettingsTest
         int broken = 0, looks = 0, left = 2;
         ThreadStart hub = delegate
         {
-            try { for (int i = 0; i < 100; i++) SettingsFile.Replace(file, Full("hub" + i)); }
+            try { for (int i = 0; i < 100 || Volatile.Read(ref looks) <= 5 && i < 5000; i++) SettingsFile.Replace(file, Full("hub" + i)); }
             catch (Exception e) { trouble = "the hub: " + e.Message; }
             Interlocked.Decrement(ref left);
         };
         ThreadStart pill = delegate
         {
-            try { for (int i = 0; i < 100; i++) SafeFile.Write(file, Full("pill" + i)); }
+            try { for (int i = 0; i < 100 || Volatile.Read(ref looks) <= 5 && i < 5000; i++) SafeFile.Write(file, Full("pill" + i)); }
             catch (Exception e) { trouble = "the pill: " + e.Message; }
             Interlocked.Decrement(ref left);
         };
