@@ -1,0 +1,8 @@
+{
+  "bar": true,
+  "platform": "x64",
+  "shared": [
+    "optional/AppInfo.cs"
+  ],
+  "win32icon": "pulse.ico"
+}

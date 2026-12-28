@@ -864,7 +864,7 @@ static partial class WindowTest
         w.Refresh(); w.UpdateLayout();
     }
 
-    // A pill that is only a window: it writes on it what a pill writes, and does what the hub asks, as Put in shared/BarCarry.cs.
+    // A pill that is only a window: it writes on it what a pill writes, and does what the hub asks, as Put in src/shared/taskbar/BarCarry.cs.
     sealed class Fake : IDisposable
     {
         public static readonly List<List<Fake>> Places = new List<List<Fake>>();

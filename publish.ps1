@@ -16,8 +16,8 @@ param([string]$Id, [string]$Version, [string]$Notes, [string]$Remove, [string]$L
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $utf8 = New-Object Text.UTF8Encoding $false
-$source = [IO.File]::ReadAllText("$here\hub\Program.cs")
-if ($source -notmatch 'github\.com/([^/"]+/[^/"]+)/releases/download/([^/"]+)/catalog\.json') { throw 'hub\Program.cs does not name the update page.' }
+$source = [IO.File]::ReadAllText("$here\src\hub\core\Program.cs")
+if ($source -notmatch 'github\.com/([^/"]+/[^/"]+)/releases/download/([^/"]+)/catalog\.json') { throw 'src\hub\core\Program.cs does not name the update page.' }
 $repo = $Matches[1]; $tag = $Matches[2]
 
 function Read-Json([string]$file) { [IO.File]::ReadAllText($file) | ConvertFrom-Json }
@@ -67,8 +67,8 @@ function gh-do { & gh @args; if ($LASTEXITCODE -ne 0) { throw "GitHub refused: g
 # ---- the version and what is new ----
 
 if ($Id) {
-    $file = if ($Id -eq 'hub') { "$here\hub\version.json" } else { "$here\widgets\$Id\widget.json" }
-    if (-not (Test-Path $file)) { throw "There is no pill '$Id'. The pills are: $((Get-ChildItem "$here\widgets" -Directory).Name -join ', '), and hub." }
+    $file = if ($Id -eq 'hub') { "$here\src\hub\version.json" } else { "$here\src\pills\$Id\widget.json" }
+    if (-not (Test-Path $file)) { throw "There is no pill '$Id'. The pills are: $((Get-ChildItem "$here\src\pills" -Directory).Name -join ', '), and hub." }
     $new = Get-Number $Version
     if (-not $new) { throw 'Say the new version too, for example:  .\publish.ps1 pulse 1.3.0 "What is new"' }
     $text = [IO.File]::ReadAllText($file)
@@ -83,7 +83,7 @@ if ($Id) {
 
     # a version that is also written in the source goes along
     if ($Id -ne 'hub') {
-        foreach ($c in Get-ChildItem "$here\widgets\$Id" -Filter *.cs) {
+        foreach ($c in Get-ChildItem "$here\src\pills\$Id" -Filter *.cs -Recurse) {
             $code = [IO.File]::ReadAllText($c.FullName)
             $four = '{0}.{1}.{2}.0' -f $new.Major, $new.Minor, $new.Build
             $with = [regex]::Replace($code, '(assembly:\s*Assembly(?:File)?Version\(")[^"]*("\))', "`${1}$four`$2")
@@ -160,7 +160,7 @@ try {
     $out = New-Item -ItemType Directory (Join-Path $work 'out')
     $upload = @(); $news = @()
     if ($Remove) {
-        if (Test-Path "$here\widgets\$Remove") { throw "widgets\$Remove is still here and would be published again. Move that folder away first." }
+        if (Test-Path "$here\src\pills\$Remove") { throw "src\pills\$Remove is still here and would be published again. Move that folder away first." }
         Set-Entry $all $Remove $null; Set-Entry $next $Remove $null
         $news += "  $Remove is taken off the list"
     }
@@ -177,13 +177,13 @@ try {
         else { Set-Entry $all $id $offer; Set-Entry $next $id $null }
     }
 
-    foreach ($w in Get-ChildItem "$here\widgets" -Directory) {
+    foreach ($w in Get-ChildItem "$here\src\pills" -Directory) {
         $info = Read-Json "$($w.FullName)\widget.json"
         # the parts that it shares with others belong to it too
         $how = if (Test-Path "$($w.FullName)\build.json") { Read-Json "$($w.FullName)\build.json" }
         $places = @($w.FullName)
-        if ($how.sdk) { $places += "$here\sdk\Pill.cs" }
-        if ($how.sdk -or $how.bar) { $places += "$here\shared" } else { foreach ($name in $how.shared) { $places += "$here\shared\$name" } }
+        if ($how.kit) { $places += "$here\src\pill-kit\Pill.cs" }
+        if ($how.kit -or $how.bar) { $places += "$here\src\shared" } else { foreach ($name in $how.shared) { $places += "$here\src\shared\$name" } }
         $mark = Get-SourceSha $places
         $before = Get-Newest $info.id
         if ($before -and (Get-Number $info.version) -le (Get-Number $before.version)) {
@@ -201,9 +201,9 @@ try {
         $news += "  $($info.name) $($info.version)$(if (-not $before) { ' (new)' }), for $(Get-Who $offer)"
     }
 
-    $own = Read-Json "$here\hub\version.json"
+    $own = Read-Json "$here\src\hub\version.json"
     $hub = Get-Newest 'hub'
-    $mark = Get-SourceSha @("$here\hub", "$here\setup")
+    $mark = Get-SourceSha @("$here\src\hub", "$here\src\installer")
     if (-not $hub -or (Get-Number $own.version) -gt (Get-Number $hub.version)) {
         $file = "PillHub-$($own.version).exe"
         Copy-Item "$here\dist\PillHub\PillHub.exe" "$out\$file"

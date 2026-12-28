@@ -190,10 +190,10 @@ static class SupportTest
     static void Apart(string source)
     {
         var words = new Regex(@"\b(Plan|IPlans|PlanState)\b");
-        foreach (var folder in new[] { "widgets", "sdk", "shared", "hub" })
+        foreach (var folder in new[] { "pills", "pill-kit", "shared", "hub" })
             foreach (var file in Directory.GetFiles(Path.Combine(source, folder), "*.cs", SearchOption.AllDirectories))
                 if (Path.GetFileName(file) != "Access.cs") True(!words.IsMatch(File.ReadAllText(file)), Path.GetFileName(file) + " does not name a plan");
-        int asks = Directory.GetFiles(Path.Combine(source, "hub"), "*.cs").Where(f => Path.GetFileName(f) != "Access.cs").Sum(f => Regex.Matches(File.ReadAllText(f), @"Access\.Of\(").Count);
+        int asks = Directory.GetFiles(Path.Combine(source, "hub"), "*.cs", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) != "Access.cs").Sum(f => Regex.Matches(File.ReadAllText(f), @"Access\.Of\(").Count);
         True(asks == 2, "Access.Of is asked at the start of a pill and when the plan changes, and nowhere else: " + asks);
     }
 

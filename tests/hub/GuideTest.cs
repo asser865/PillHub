@@ -1,5 +1,5 @@
 // The guide: each of its steps done in each way, skipped, without room, with a question, and with the user's own pills that are
-// put back at the end. The pills are stand-ins: windows off the screen that write and hear what a pill does (shared/BarPlace.cs).
+// put back at the end. The pills are stand-ins: windows off the screen that write and hear what a pill does (src/shared/taskbar/BarPlace.cs).
 // Nothing is started. Part of WindowTest; built with GUIDE, and with SIZES for the pictures and the five widths.
 using System;
 using System.Collections.Generic;

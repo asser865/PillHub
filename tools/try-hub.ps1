@@ -16,7 +16,7 @@ function Same($a, $b) { (Test-Path $a) -and (Test-Path $b) -and (Get-FileHash $a
 
 function Running($folder) { @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$folder\", 'OrdinalIgnoreCase') }) }
 
-# The same sign that the installer gives, see QuitSign in hub\Installed.cs.
+# The same sign that the installer gives, see QuitSign in src\hub\install\Installed.cs.
 function Ask-Quit($folder) {
     $sha = [Security.Cryptography.SHA256]::Create()
     $key = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($folder).TrimEnd('\').ToLowerInvariant())), 0, 6).Replace('-', '')
@@ -85,5 +85,5 @@ foreach ($pill in Get-ChildItem "$Installed\widgets" -Directory) {
 }
 if (Test-Path $last) { Remove-Item $last -Recurse -Force }
 Start-Hub $Try
-"Pill Hub $((Get-Content "$from\..\..\hub\version.json" -Raw | ConvertFrom-Json).version) is starting, with a copy of your settings."
+"Pill Hub $((Get-Content "$root\src\hub\version.json" -Raw | ConvertFrom-Json).version) is starting, with a copy of your settings."
 'To go back:  .\tools\try-hub.ps1 -Back'

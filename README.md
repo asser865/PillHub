@@ -66,11 +66,11 @@ Updates and new pills show up in the app by themselves. Your settings are kept, 
 Make a pill, then try it on your taskbar:
 
 ```powershell
-.\new-pill.ps1 "Coffee timer"
+.\tools\new-pill.ps1 "Coffee timer"
 ```
 
 ```powershell
-.\try-pill.ps1 coffee-timer
+.\tools\try-pill.ps1 coffee-timer
 ```
 
 Build the app. The C# compiler that comes with Windows does it, so there is nothing to install:
@@ -79,4 +79,4 @@ Build the app. The C# compiler that comes with Windows does it, so there is noth
 .\build.ps1
 ```
 
-[Making a pill](docs/making-a-pill.md) · [Publishing](docs/publishing.md) · [How it works](docs/how-it-works.md) · [What changed](CHANGELOG.md)
+[Where everything is](docs/folders.md) · [Making a pill](docs/making-a-pill.md) · [Publishing](docs/publishing.md) · [How it works](docs/how-it-works.md) · [What changed](CHANGELOG.md)

@@ -6,7 +6,7 @@ Everything comes from one GitHub release of this repository, with the tag `store
 
 ## An update
 
-1. Raise the version and say what is new, in `hub\version.json` for the hub or in the pill's `widget.json` (`"notes"`).
+1. Raise the version and say what is new, in `src\hub\version.json` for the hub or in the pill's `widget.json` (`"notes"`).
 2. Add the same to [CHANGELOG.md](../CHANGELOG.md), in the words of someone who uses it.
 3. Push to `main`.
 

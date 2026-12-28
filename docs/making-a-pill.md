@@ -1,13 +1,13 @@
 # Making a pill
 
 ```powershell
-.\new-pill.ps1 "Coffee timer"
+.\tools\new-pill.ps1 "Coffee timer"
 ```
 
-This makes `widgets\coffee-timer` with a small clock that already works. Look at it on your taskbar:
+This makes `src\pills\coffee-timer` with a small clock that already works. Look at it on your taskbar:
 
 ```powershell
-.\try-pill.ps1 coffee-timer
+.\tools\try-pill.ps1 coffee-timer
 ```
 
 Run the second command again after each change. It closes the copy from before.
@@ -28,7 +28,7 @@ Run the second command again after each change. It closes the copy from before.
 | `Settings.On`, `Settings.Color`, `Settings.Text` | What the user chose in the hub |
 | `ReadsAgain` | Say `true` when the pill asks `Settings` each time it needs a value. A change in the hub then counts at once, without starting the pill again |
 
-`sdk\Pill.cs` and `shared` do the rest: the place on the taskbar or the dock, dragging, locking, the menu, the panel's window and saving.
+`src\pill-kit\Pill.cs` and `src\shared` do the rest: the place on the taskbar or the dock, dragging, locking, the menu, the panel's window and saving.
 
 **`widget.json`** is what the hub shows.
 
@@ -77,8 +77,8 @@ A setting that only does something while another one has a certain value says so
 
 - `Every` is the most important number. A clock without seconds does not have to look every second.
 - Draw only what changed the answer. The kit skips drawing when nothing asks for it.
-- A pill made with the kit takes about 22 MB and close to no processor time. Measure yours with `tests\bar\test.ps1` as the example.
-- A list of apps with their names and pictures: `extra/AppInfo.cs` under `shared` in `build.json`.
+- A pill made with the kit takes about 22 MB and close to no processor time. Measure yours with `tests\taskbar\test.ps1` as the example.
+- A list of apps with their names and pictures: `optional/AppInfo.cs` under `shared` in `build.json`.
 
 ## Another language
 

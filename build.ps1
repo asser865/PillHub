@@ -6,6 +6,7 @@
 param([string]$Only, [switch]$NoSetup)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+$src = Join-Path $here 'src'
 $dist = Join-Path $here 'dist'
 $packages = Join-Path $dist 'packages'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
@@ -66,12 +67,12 @@ function Build-Widget([string]$source, [string]$target) {
         foreach ($r in $how.resources) { $o += "/resource:$source\$r" }
         if ($how.win32icon) { $o += "/win32icon:$source\$($how.win32icon)" }
         if (Test-Path "$source\app.manifest") { $o += "/win32manifest:$source\app.manifest" }
-        $code = Get-ChildItem -LiteralPath $source -Filter *.cs -File
+        $code = Get-ChildItem -LiteralPath $source -Filter *.cs -File -Recurse
         foreach ($c in $code) { $o += $c.FullName }
-        if ($how.sdk) { $o += "$here\sdk\Pill.cs" }
+        if ($how.kit) { $o += "$src\pill-kit\Pill.cs" }
         # the shared part that places a pill on the bar, for every program that shows one
-        if ($how.sdk -or $how.bar) { foreach ($c in Get-ChildItem "$here\shared" -Filter *.cs) { $o += $c.FullName } }
-        foreach ($name in $how.shared) { $o += "$here\shared\$($name.Replace('/', '\'))" } # or only some files of it, and those in "extra"
+        if ($how.kit -or $how.bar) { foreach ($c in Get-ChildItem "$src\shared\taskbar", "$src\shared\common" -Filter *.cs) { $o += $c.FullName } }
+        foreach ($name in $how.shared) { $o += "$src\shared\$($name.Replace('/', '\'))" } # or only some files of it, and those in "optional"
         if (-not @($code | Select-String -Pattern 'assembly:\s*AssemblyVersion')) { $o += Get-VersionSource $info.version $info.name $work $info.description }
         else {
             Set-Content -LiteralPath "$work\commit.cs" -Encoding UTF8 -Value "[assembly: System.Reflection.AssemblyInformationalVersion(`"$($info.version)$madeFrom`")]"
@@ -85,7 +86,7 @@ function Build-Widget([string]$source, [string]$target) {
     if ($says -notlike "$($info.version)*") { throw "$($info.exe) says version $says, but widget.json says $($info.version)." }
 
     # a pill made with the kit draws its own picture for the hub's window
-    if ($how.sdk -and $info.preview) {
+    if ($how.kit -and $info.preview) {
         $p = Start-Process "$target\$($info.exe)" "--preview `"$target\$($info.preview)`"" -PassThru
         if (-not $p.WaitForExit(20000)) { $p.Kill() }
         if (-not (Test-Path "$target\$($info.preview)")) { throw "$($info.name) could not draw its preview. If your antivirus stopped it, allow this folder. Otherwise look at $target\error.txt." }
@@ -106,8 +107,8 @@ function Build-Widget([string]$source, [string]$target) {
 function Publish-Package([string]$id) {
     $folder = Join-Path $dist "work\$id"
     if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
-    $info = Build-Widget (Join-Path $here "widgets\$id") $folder
-    if ($info.id -ne $id) { throw "widgets\$id\widget.json has the id '$($info.id)'. It has to be the same as the folder's name." }
+    $info = Build-Widget (Join-Path $src "pills\$id") $folder
+    if ($info.id -ne $id) { throw "src\pills\$id\widget.json has the id '$($info.id)'. It has to be the same as the folder's name." }
     New-Item -ItemType Directory -Force $packages | Out-Null
     Get-ChildItem $packages -Filter "$id-*.pill" | Where-Object { $_.Name -match "^$([regex]::Escape($id))-\d" } | Remove-Item
     New-Zip $folder (Join-Path $packages "$id-$($info.version).pill")
@@ -122,19 +123,19 @@ if (Test-Path "$dist\PillHub\hub.json") { throw "Pill Hub is in use from $dist\P
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 $app = Join-Path $dist 'PillHub'
 New-Item -ItemType Directory "$app\widgets" -Force | Out-Null
-$version = (Get-Content "$here\hub\version.json" -Raw | ConvertFrom-Json).version
+$version = (Get-Content "$src\hub\version.json" -Raw | ConvertFrom-Json).version
 Write-Host 'Building'
 $work = New-Item -ItemType Directory (Join-Path $dist 'work')
-$o = @("/out:$app\PillHub.exe", "/win32icon:$here\hub\hub.ico", "/resource:$here\hub\hub.ico,hub.ico", "/resource:$here\hub\Theme.xaml,Theme.xaml", "/win32manifest:$here\hub\app.manifest")
+$o = @("/out:$app\PillHub.exe", "/win32icon:$src\hub\hub.ico", "/resource:$src\hub\hub.ico,hub.ico", "/resource:$src\hub\window\Theme.xaml,Theme.xaml", "/win32manifest:$src\hub\app.manifest")
 foreach ($r in 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll') { $o += "/r:$fw\$r" }
-foreach ($c in Get-ChildItem "$here\hub" -Filter *.cs) { $o += $c.FullName }
-$o += "$here\shared\BarMenu.cs", "$here\shared\SafeFile.cs", "$here\shared\Journal.cs", "/r:$fw\Accessibility.dll"
+foreach ($c in Get-ChildItem "$src\hub" -Filter *.cs -Recurse) { $o += $c.FullName }
+$o += "$src\shared\common\BarMenu.cs", "$src\shared\common\SafeFile.cs", "$src\shared\common\Journal.cs", "/r:$fw\Accessibility.dll"
 $o += Get-VersionSource $version 'Pill Hub' $work.FullName 'Your taskbar pills in one place'
 Invoke-Compiler $o
 Add-LightConfig "$app\PillHub.exe"
 Write-Host ("  {0,-14} {1}" -f 'Pill Hub', $version)
 
-foreach ($w in Get-ChildItem "$here\widgets" -Directory) {
+foreach ($w in Get-ChildItem "$src\pills" -Directory) {
     Publish-Package $w.Name
     Copy-Item "$dist\work\$($w.Name)" "$app\widgets\$($w.Name)" -Recurse
 }
@@ -154,9 +155,9 @@ if ($NoSetup) {
 # The installer is one file with the same contents. It shares its window and its code with the hub.
 $inside = "$dist\work\app.zip"
 New-Zip $app $inside
-$o = @("/out:$dist\PillHub-Setup.exe", "/win32icon:$here\hub\hub.ico", "/resource:$here\hub\hub.ico,hub.ico", "/resource:$here\hub\Theme.xaml,Theme.xaml", "/resource:$inside,app.zip", "/win32manifest:$here\hub\app.manifest")
+$o = @("/out:$dist\PillHub-Setup.exe", "/win32icon:$src\hub\hub.ico", "/resource:$src\hub\hub.ico,hub.ico", "/resource:$src\hub\window\Theme.xaml,Theme.xaml", "/resource:$inside,app.zip", "/win32manifest:$src\hub\app.manifest")
 foreach ($r in 'System.Core.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.Xaml.dll', 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'WPF\UIAutomationTypes.dll') { $o += "/r:$fw\$r" }
-foreach ($c in 'hub\Installed.cs', 'hub\Model.cs', 'hub\Os.cs', 'hub\Look.cs', 'hub\SetupWindow.cs', 'hub\Trial.cs', 'setup\Setup.cs', 'shared\SafeFile.cs', 'shared\Journal.cs') { $o += "$here\$c" }
+foreach ($c in 'hub\install\Installed.cs', 'hub\install\SetupWindow.cs', 'hub\core\Model.cs', 'hub\core\Os.cs', 'hub\window\Look.cs', 'hub\updates\Trial.cs', 'installer\Setup.cs', 'shared\common\SafeFile.cs', 'shared\common\Journal.cs') { $o += "$src\$c" }
 $o += Get-VersionSource $version 'Pill Hub Setup' $work.FullName 'Installs Pill Hub, your taskbar pills in one place'
 Invoke-Compiler $o
 Remove-Item "$dist\work" -Recurse -Force
